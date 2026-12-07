@@ -8,6 +8,7 @@ import { Logo } from './Logo';
 const NAV: { to: string; label: string; roles?: Role[] }[] = [
   { to: '/', label: 'Home' },
   { to: '/admin', label: 'Admin', roles: ['ADMIN'] },
+  { to: '/admin/plans', label: 'Plans', roles: ['ADMIN'] },
 ];
 
 const ROLE_LABEL: Record<Role, string> = {
@@ -26,7 +27,7 @@ export function AppLayout() {
     <NavLink
       key={i.to}
       to={i.to}
-      end={i.to === '/'}
+      end
       className={({ isActive }) =>
         `whitespace-nowrap rounded-xl px-3 py-2 text-sm font-medium transition-colors ${
           isActive ? 'bg-brand-soft text-brand-dark' : 'text-muted hover:text-ink'

@@ -29,4 +29,42 @@ model User {
   passwordHash String
   role         Role     @default(MEMBER)
   createdAt    DateTime @default(now())
+  subscriptions Subscription[]
+}
+
+enum SubscriptionStatus {
+  PENDING_PAYMENT
+  ACTIVE
+  EXPIRED
+  CANCELED
+  SUSPENDED
+}
+
+model SubscriptionPlan {
+  id              Int            @id @default(autoincrement())
+  name            String         @unique
+  description     String?
+  priceCents      Int
+  currency        String         @default("RON")
+  durationDays    Int
+  includesClasses Boolean        @default(true)
+  includesLockers Boolean        @default(true)
+  active          Boolean        @default(true)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  subscriptions   Subscription[]
+}
+
+model Subscription {
+  id        Int                @id @default(autoincrement())
+  userId    Int
+  user      User               @relation(fields: [userId], references: [id])
+  planId    Int
+  plan      SubscriptionPlan   @relation(fields: [planId], references: [id])
+  status    SubscriptionStatus @default(PENDING_PAYMENT)
+  startsAt  DateTime?
+  endsAt    DateTime?
+  createdAt DateTime           @default(now())
+
+  @@index([userId, status])
 }

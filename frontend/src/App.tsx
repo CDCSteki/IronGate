@@ -6,6 +6,7 @@ import ForbiddenPage from './pages/ForbiddenPage';
 import HomePage from './pages/HomePage';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
+import PlansPage from './pages/PlansPage';
 
 export default function App() {
   return (
@@ -19,6 +20,7 @@ export default function App() {
           <Route path="/forbidden" element={<ForbiddenPage />} />
           <Route element={<ProtectedRoute roles={['ADMIN']} />}>
             <Route path="/admin" element={<AdminPage />} />
+            <Route path="/admin/plans" element={<PlansPage />} />
           </Route>
         </Route>
       </Route>
