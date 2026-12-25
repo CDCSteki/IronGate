@@ -9,6 +9,7 @@ const NAV: { to: string; label: string; roles?: Role[] }[] = [
   { to: '/', label: 'Home' },
   { to: '/subscription', label: 'Subscription', roles: ['MEMBER'] },
   { to: '/payments', label: 'Payments', roles: ['MEMBER'] },
+  { to: '/checkin', label: 'Check-in', roles: ['MEMBER'] },
   { to: '/admin', label: 'Admin', roles: ['ADMIN'] },
   { to: '/admin/plans', label: 'Plans', roles: ['ADMIN'] },
 ];

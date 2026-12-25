@@ -9,6 +9,7 @@ import RegisterPage from './pages/RegisterPage';
 import PlansPage from './pages/PlansPage';
 import SubscriptionPage from './pages/SubscriptionPage';
 import PaymentsPage from './pages/PaymentsPage';
+import CheckinPage from './pages/CheckinPage';
 
 export default function App() {
   return (
@@ -23,6 +24,7 @@ export default function App() {
           <Route element={<ProtectedRoute roles={['MEMBER']} />}>
             <Route path="/subscription" element={<SubscriptionPage />} />
             <Route path="/payments" element={<PaymentsPage />} />
+            <Route path="/checkin" element={<CheckinPage />} />
           </Route>
           <Route element={<ProtectedRoute roles={['ADMIN']} />}>
             <Route path="/admin" element={<AdminPage />} />
