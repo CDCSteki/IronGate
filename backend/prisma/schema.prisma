@@ -109,13 +109,15 @@ model Payment {
 // DB also has a partial unique index (see migration 20261225210000_visits):
 // at most one open visit per user.
 model Visit {
-  id           Int       @id @default(autoincrement())
-  userId       Int
-  user         User      @relation(fields: [userId], references: [id])
-  checkInAt    DateTime  @default(now())
-  checkOutAt   DateTime?
-  checkInById  Int?
-  checkOutById Int?
+  id             Int       @id @default(autoincrement())
+  userId         Int
+  user           User      @relation(fields: [userId], references: [id])
+  checkInAt      DateTime  @default(now())
+  checkOutAt     DateTime?
+  checkInById    Int?
+  checkOutById   Int?
+  overrideReason String?
+  autoCheckedOut Boolean   @default(false)
 
   @@index([userId, checkInAt])
   @@index([checkOutAt])
