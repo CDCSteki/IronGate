@@ -23,13 +23,14 @@ enum Role {
 }
 
 model User {
-  id           Int      @id @default(autoincrement())
-  email        String   @unique
-  fullName     String
-  passwordHash String
-  role         Role     @default(MEMBER)
-  createdAt    DateTime @default(now())
+  id            Int            @id @default(autoincrement())
+  email         String         @unique
+  fullName      String
+  passwordHash  String
+  role          Role           @default(MEMBER)
+  createdAt     DateTime       @default(now())
   subscriptions Subscription[]
+  payments      Payment[]
 }
 
 enum SubscriptionStatus {
@@ -65,6 +66,32 @@ model Subscription {
   startsAt  DateTime?
   endsAt    DateTime?
   createdAt DateTime           @default(now())
+  payments  Payment[]
 
   @@index([userId, status])
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+model Payment {
+  id             Int           @id @default(autoincrement())
+  subscriptionId Int
+  subscription   Subscription  @relation(fields: [subscriptionId], references: [id])
+  userId         Int
+  user           User          @relation(fields: [userId], references: [id])
+  amountCents    Int
+  currency       String        @default("RON")
+  status         PaymentStatus @default(PENDING)
+  provider       String
+  providerRef    String?       @unique
+  failureReason  String?
+  createdAt      DateTime      @default(now())
+  processedAt    DateTime?
+
+  @@index([subscriptionId])
+  @@index([userId, createdAt])
 }
