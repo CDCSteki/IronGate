@@ -1,11 +1,12 @@
 import type { ButtonHTMLAttributes } from 'react';
 
-type Variant = 'primary' | 'soft' | 'ghost';
+type Variant = 'primary' | 'soft' | 'ghost' | 'danger';
 
 const styles: Record<Variant, string> = {
   primary: 'bg-brand text-white hover:bg-brand-dark',
   soft: 'bg-brand-soft text-brand-dark hover:brightness-95',
   ghost: 'text-muted hover:bg-brand-soft hover:text-brand-dark',
+  danger: 'bg-danger text-white hover:brightness-90',
 };
 
 export function Button({

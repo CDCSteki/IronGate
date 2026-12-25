@@ -4,8 +4,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert } from '../components/Alert';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { formatDuration, formatPrice } from '../lib/plans';
 import type { Plan } from '../lib/plans';
+import type { Subscription } from '../lib/subscriptions';
 import {
   STATUS_LABEL,
   cancelSubscription,
@@ -22,7 +24,14 @@ function planPriceLabel(p: Plan) {
   return `${formatPrice(p.priceCents, p.currency)} → ${formatPrice(p.recurringFloorCents, p.currency)}`;
 }
 
+type Action =
+  | { kind: 'choose'; plan: Plan }
+  | { kind: 'pay'; sub: Subscription }
+  | { kind: 'cancel'; sub: Subscription }
+  | { kind: 'renew'; sub: Subscription };
+
 export default function SubscriptionPage() {
+  const [action, setAction] = useState<Action | null>(null);
   const queryClient = useQueryClient();
   const [simulateFailure, setSimulateFailure] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -66,9 +75,90 @@ export default function SubscriptionPage() {
     },
   });
 
-  function confirmCancel(id: number, message: string) {
-    if (window.confirm(message)) cancel.mutate(id);
+  function runAction() {
+    if (!action) return;
+    const opts = { onSettled: () => setAction(null) };
+    if (action.kind === 'choose') buy.mutate(action.plan.id, opts);
+    else if (action.kind === 'pay') pay.mutate(action.sub.id, opts);
+    else if (action.kind === 'cancel') cancel.mutate(action.sub.id, opts);
+    else renew.mutate(action.sub.id, opts);
   }
+
+  const dialog = (() => {
+    if (!action) return null;
+    if (action.kind === 'choose') {
+      const p = action.plan;
+      return {
+        title: `Choose ${p.name}?`,
+        confirmLabel: 'Confirm choice',
+        danger: false,
+        body: (
+          <>
+            <p>
+              {formatPrice(p.priceCents, p.currency)} for {formatDuration(p.durationDays)}. You will pay
+              in the next step.
+            </p>
+            {p.recurring && (
+              <p className="mt-2">
+                This plan renews automatically and gets cheaper with every renewal. You can cancel any
+                time.
+              </p>
+            )}
+          </>
+        ),
+      };
+    }
+    if (action.kind === 'pay') {
+      const s = action.sub;
+      return {
+        title: 'Confirm payment',
+        confirmLabel: `Pay ${formatPrice(s.nextPriceCents, s.plan.currency)}`,
+        danger: false,
+        body: (
+          <p>
+            You are about to pay {formatPrice(s.nextPriceCents, s.plan.currency)} for {s.plan.name} (
+            {formatDuration(s.plan.durationDays)}).
+            {simulateFailure && ' This payment will be simulated as failed.'}
+          </p>
+        ),
+      };
+    }
+    if (action.kind === 'renew') {
+      return {
+        title: `Renew ${action.sub.plan.name}?`,
+        confirmLabel: 'Renew',
+        danger: false,
+        body: <p>A new subscription will be created. You will pay in the next step.</p>,
+      };
+    }
+    const s = action.sub;
+    if (s.status === 'PENDING_PAYMENT') {
+      return {
+        title: 'Cancel this unpaid subscription?',
+        confirmLabel: 'Cancel subscription',
+        danger: true,
+        body: <p>Nothing has been charged. You can choose a plan again afterwards.</p>,
+      };
+    }
+    return s.plan.recurring
+      ? {
+          title: 'Stop automatic renewal?',
+          confirmLabel: 'Stop renewal',
+          danger: true,
+          body: (
+            <p>
+              You keep access until {formatDate(s.endsAt)}. After that the subscription ends and the
+              price discount is lost if you sign up again.
+            </p>
+          ),
+        }
+      : {
+          title: 'Cancel this subscription now?',
+          confirmLabel: 'Cancel subscription',
+          danger: true,
+          body: <p>You will lose access immediately. This is not refunded.</p>,
+        };
+  })();
 
   const all = subs.data ?? [];
   const current = all.find((s) => s.status === 'ACTIVE');
@@ -125,14 +215,7 @@ export default function SubscriptionPage() {
                 <Button
                   variant="soft"
                   disabled={busy}
-                  onClick={() =>
-                    confirmCancel(
-                      current.id,
-                      current.plan.recurring
-                        ? 'Stop automatic renewal? You keep access until the end date.'
-                        : 'Cancel this subscription now? You will lose access immediately and it will not be refunded.',
-                    )
-                  }
+                  onClick={() => setAction({ kind: 'cancel', sub: current })}
                 >
                   Cancel subscription
                 </Button>
@@ -158,13 +241,13 @@ export default function SubscriptionPage() {
               </p>
             </div>
             <div className="flex gap-2">
-              <Button disabled={busy} onClick={() => pay.mutate(pending.id)}>
+              <Button disabled={busy} onClick={() => setAction({ kind: 'pay', sub: pending })}>
                 Pay now
               </Button>
               <Button
                 variant="ghost"
                 disabled={busy}
-                onClick={() => confirmCancel(pending.id, 'Cancel this unpaid subscription?')}
+                onClick={() => setAction({ kind: 'cancel', sub: pending })}
               >
                 Cancel
               </Button>
@@ -188,7 +271,7 @@ export default function SubscriptionPage() {
             <p className="text-sm text-muted">
               {expired.plan.name} ended on {formatDate(expired.endsAt)}.
             </p>
-            <Button disabled={busy} onClick={() => renew.mutate(expired.id)}>
+            <Button disabled={busy} onClick={() => setAction({ kind: 'renew', sub: expired })}>
               Renew {expired.plan.name}
             </Button>
           </div>
@@ -236,13 +319,25 @@ export default function SubscriptionPage() {
                 <li>{p.includesClasses ? '✓ Group classes included' : '✗ Group classes not included'}</li>
                 <li>{p.includesLockers ? '✓ Lockers included' : '✗ Lockers not included'}</li>
               </ul>
-              <Button className="mt-4 w-full" disabled={busy || !canChoose} onClick={() => buy.mutate(p.id)}>
+              <Button className="mt-4 w-full" disabled={busy || !canChoose} onClick={() => setAction({ kind: 'choose', plan: p })}>
                 Choose plan
               </Button>
             </Card>
           ))}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={!!action && !!dialog}
+        title={dialog?.title ?? ''}
+        confirmLabel={dialog?.confirmLabel ?? 'Confirm'}
+        danger={dialog?.danger}
+        busy={busy}
+        onConfirm={runAction}
+        onClose={() => setAction(null)}
+      >
+        {dialog?.body}
+      </ConfirmDialog>
     </div>
   );
 }
