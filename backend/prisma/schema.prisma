@@ -31,6 +31,7 @@ model User {
   createdAt     DateTime       @default(now())
   subscriptions Subscription[]
   payments      Payment[]
+  visits        Visit[]
 }
 
 enum SubscriptionStatus {
@@ -42,37 +43,37 @@ enum SubscriptionStatus {
 }
 
 model SubscriptionPlan {
-  id              Int            @id @default(autoincrement())
-  name            String         @unique
-  description     String?
-  priceCents      Int
-  currency        String         @default("RON")
-  durationDays    Int
-  includesClasses Boolean        @default(true)
-  includesLockers Boolean        @default(true)
-  recurring       Boolean        @default(false)
+  id                  Int            @id @default(autoincrement())
+  name                String         @unique
+  description         String?
+  priceCents          Int
+  currency            String         @default("RON")
+  durationDays        Int
+  includesClasses     Boolean        @default(true)
+  includesLockers     Boolean        @default(true)
+  recurring           Boolean        @default(false)
   recurringFloorCents Int?
   recurringStepCents  Int?
-  active          Boolean        @default(true)
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
-  subscriptions   Subscription[]
+  active              Boolean        @default(true)
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+  subscriptions       Subscription[]
 }
 
 model Subscription {
-  id        Int                @id @default(autoincrement())
-  userId    Int
-  user      User               @relation(fields: [userId], references: [id])
-  planId    Int
-  plan      SubscriptionPlan   @relation(fields: [planId], references: [id])
-  status    SubscriptionStatus @default(PENDING_PAYMENT)
-  startsAt  DateTime?
-  endsAt    DateTime?
-  autoRenew Boolean            @default(false)
-  cycles    Int                @default(0)
+  id         Int                @id @default(autoincrement())
+  userId     Int
+  user       User               @relation(fields: [userId], references: [id])
+  planId     Int
+  plan       SubscriptionPlan   @relation(fields: [planId], references: [id])
+  status     SubscriptionStatus @default(PENDING_PAYMENT)
+  startsAt   DateTime?
+  endsAt     DateTime?
+  autoRenew  Boolean            @default(false)
+  cycles     Int                @default(0)
   canceledAt DateTime?
-  createdAt DateTime           @default(now())
-  payments  Payment[]
+  createdAt  DateTime           @default(now())
+  payments   Payment[]
 
   @@index([userId, status])
 }
@@ -102,4 +103,20 @@ model Payment {
 
   @@index([subscriptionId])
   @@index([userId, createdAt])
+}
+
+// A member is inside the gym while checkOutAt is NULL.
+// DB also has a partial unique index (see migration 20261225210000_visits):
+// at most one open visit per user.
+model Visit {
+  id           Int       @id @default(autoincrement())
+  userId       Int
+  user         User      @relation(fields: [userId], references: [id])
+  checkInAt    DateTime  @default(now())
+  checkOutAt   DateTime?
+  checkInById  Int?
+  checkOutById Int?
+
+  @@index([userId, checkInAt])
+  @@index([checkOutAt])
 }
