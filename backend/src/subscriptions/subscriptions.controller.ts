@@ -31,4 +31,10 @@ export class SubscriptionsController {
   pay(@Req() req: any, @Param('id', ParseIntPipe) id: number, @Body() dto: PayDto) {
     return this.subscriptions.pay(req.user.userId, id, dto);
   }
+
+  @Auth()
+  @Post(':id/renew')
+  renew(@Req() req: any, @Param('id', ParseIntPipe) id: number) {
+    return this.subscriptions.renew(req.user.userId, id);
+  }
 }
