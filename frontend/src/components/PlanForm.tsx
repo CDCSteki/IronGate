@@ -21,6 +21,13 @@ export function PlanForm({ plan, busy, error, onSubmit, onCancel }: Props) {
   const [durationDays, setDurationDays] = useState(plan ? String(plan.durationDays) : '30');
   const [includesClasses, setIncludesClasses] = useState(plan?.includesClasses ?? true);
   const [includesLockers, setIncludesLockers] = useState(plan?.includesLockers ?? true);
+  const [recurring, setRecurring] = useState(plan?.recurring ?? false);
+  const [floor, setFloor] = useState(
+    plan?.recurringFloorCents != null ? String(plan.recurringFloorCents / 100) : '',
+  );
+  const [step, setStep] = useState(
+    plan?.recurringStepCents != null ? String(plan.recurringStepCents / 100) : '',
+  );
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -31,6 +38,13 @@ export function PlanForm({ plan, busy, error, onSubmit, onCancel }: Props) {
       durationDays: parseInt(durationDays, 10),
       includesClasses,
       includesLockers,
+      recurring,
+      ...(recurring
+        ? {
+            recurringFloorCents: Math.round(parseFloat(floor) * 100),
+            recurringStepCents: Math.round(parseFloat(step) * 100),
+          }
+        : {}),
     });
   }
 
@@ -95,7 +109,39 @@ export function PlanForm({ plan, busy, error, onSubmit, onCancel }: Props) {
             />
             Includes lockers
           </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="h-4 w-4 accent-brand"
+              checked={recurring}
+              onChange={(e) => setRecurring(e.target.checked)}
+            />
+            Recurring (renews automatically, price drops over time)
+          </label>
         </div>
+
+        {recurring && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field
+              label="Lowest price (RON)"
+              type="number"
+              min="0"
+              step="0.01"
+              value={floor}
+              onChange={(e) => setFloor(e.target.value)}
+              required
+            />
+            <Field
+              label="Price drop per renewal (RON)"
+              type="number"
+              min="0.01"
+              step="0.01"
+              value={step}
+              onChange={(e) => setStep(e.target.value)}
+              required
+            />
+          </div>
+        )}
 
         {error && <Alert>{error}</Alert>}
 

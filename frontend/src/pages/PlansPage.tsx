@@ -97,6 +97,7 @@ export default function PlansPage() {
               <Chip>Gym access</Chip>
               {plan.includesClasses && <Chip>Classes</Chip>}
               {plan.includesLockers && <Chip>Lockers</Chip>}
+              {plan.recurring && <Chip>Recurring</Chip>}
             </div>
 
             <div className="mt-5 flex gap-2">

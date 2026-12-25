@@ -2,7 +2,7 @@ import { api } from '../api';
 import type { Plan } from './plans';
 
 export type SubscriptionStatus = 'PENDING_PAYMENT' | 'ACTIVE' | 'EXPIRED' | 'CANCELED' | 'SUSPENDED';
-export type PaymentStatus = 'PENDING' | 'SUCCEEDED' | 'FAILED';
+export type PaymentStatus = 'PENDING' | 'SUCCEEDED' | 'FAILED' | 'CANCELED';
 
 export interface Subscription {
   id: number;
@@ -11,6 +11,10 @@ export interface Subscription {
   status: SubscriptionStatus;
   startsAt: string | null;
   endsAt: string | null;
+  autoRenew: boolean;
+  cycles: number;
+  canceledAt: string | null;
+  nextPriceCents: number;
   createdAt: string;
 }
 
@@ -22,6 +26,7 @@ export interface Payment {
   status: PaymentStatus;
   provider: string;
   failureReason: string | null;
+  description: string | null;
   createdAt: string;
   processedAt: string | null;
 }
@@ -39,6 +44,9 @@ export const paySubscription = (id: number, simulateFailure: boolean) =>
     body: JSON.stringify({ simulateFailure }),
   });
 
+export const cancelSubscription = (id: number) =>
+  api<Subscription>(`/subscriptions/${id}/cancel`, { method: 'POST' });
+
 export const renewSubscription = (id: number) =>
   api<Subscription>(`/subscriptions/${id}/renew`, { method: 'POST' });
 
@@ -54,6 +62,7 @@ export const PAYMENT_LABEL: Record<PaymentStatus, string> = {
   PENDING: 'Pending',
   SUCCEEDED: 'Paid',
   FAILED: 'Failed',
+  CANCELED: 'Canceled',
 };
 
 export function formatDate(iso: string | null) {

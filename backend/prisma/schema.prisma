@@ -50,6 +50,9 @@ model SubscriptionPlan {
   durationDays    Int
   includesClasses Boolean        @default(true)
   includesLockers Boolean        @default(true)
+  recurring       Boolean        @default(false)
+  recurringFloorCents Int?
+  recurringStepCents  Int?
   active          Boolean        @default(true)
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
@@ -65,6 +68,9 @@ model Subscription {
   status    SubscriptionStatus @default(PENDING_PAYMENT)
   startsAt  DateTime?
   endsAt    DateTime?
+  autoRenew Boolean            @default(false)
+  cycles    Int                @default(0)
+  canceledAt DateTime?
   createdAt DateTime           @default(now())
   payments  Payment[]
 
@@ -75,6 +81,7 @@ enum PaymentStatus {
   PENDING
   SUCCEEDED
   FAILED
+  CANCELED
 }
 
 model Payment {
@@ -89,6 +96,7 @@ model Payment {
   provider       String
   providerRef    String?       @unique
   failureReason  String?
+  description    String?
   createdAt      DateTime      @default(now())
   processedAt    DateTime?
 

@@ -10,6 +10,7 @@ const TONE: Record<PaymentStatus, string> = {
   SUCCEEDED: 'bg-brand-soft text-brand-dark',
   PENDING: 'bg-line text-muted',
   FAILED: 'bg-danger-soft text-danger',
+  CANCELED: 'bg-line text-muted',
 };
 
 export default function PaymentsPage() {
@@ -56,7 +57,7 @@ export default function PaymentsPage() {
                       {PAYMENT_LABEL[p.status]}
                     </span>
                   </td>
-                  <td className="py-3 text-muted">{p.failureReason ?? `Subscription #${p.subscriptionId}`}</td>
+                  <td className="py-3 text-muted">{[p.description, p.failureReason].filter(Boolean).join(' · ') || `Subscription #${p.subscriptionId}`}</td>
                 </tr>
               ))}
             </tbody>

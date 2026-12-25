@@ -33,6 +33,12 @@ export class SubscriptionsController {
   }
 
   @Auth()
+  @Post(':id/cancel')
+  cancel(@Req() req: any, @Param('id', ParseIntPipe) id: number) {
+    return this.subscriptions.cancel(req.user.userId, id);
+  }
+
+  @Auth()
   @Post(':id/renew')
   renew(@Req() req: any, @Param('id', ParseIntPipe) id: number) {
     return this.subscriptions.renew(req.user.userId, id);

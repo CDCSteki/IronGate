@@ -8,6 +8,11 @@ export class CreatePlanDto {
   @IsInt() @Min(1) durationDays: number;
   @IsOptional() @IsBoolean() includesClasses?: boolean;
   @IsOptional() @IsBoolean() includesLockers?: boolean;
+  // Recurring plans renew automatically; the price drops by `recurringStepCents`
+  // per renewal, down to `recurringFloorCents`.
+  @IsOptional() @IsBoolean() recurring?: boolean;
+  @IsOptional() @IsInt() @Min(0) recurringFloorCents?: number;
+  @IsOptional() @IsInt() @Min(1) recurringStepCents?: number;
 }
 
 export class UpdatePlanDto extends PartialType(CreatePlanDto) {

@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreatePlanDto, UpdatePlanDto } from './dto/plan.dto';
@@ -26,6 +26,7 @@ export class PlansService {
 
   async create(dto: CreatePlanDto) {
     try {
+      this.validateRecurring(dto);
       return await this.prisma.subscriptionPlan.create({ data: dto });
     } catch (e) {
       this.rethrow(e);
@@ -33,11 +34,22 @@ export class PlansService {
   }
 
   async update(id: number, dto: UpdatePlanDto) {
-    await this.findOne(id);
+    const existing = await this.findOne(id);
     try {
+      this.validateRecurring({ ...existing, ...dto });
       return await this.prisma.subscriptionPlan.update({ where: { id }, data: dto });
     } catch (e) {
       this.rethrow(e);
+    }
+  }
+
+  private validateRecurring(p: { priceCents: number; recurring?: boolean; recurringFloorCents?: number | null; recurringStepCents?: number | null }) {
+    if (!p.recurring) return;
+    if (p.recurringFloorCents == null || p.recurringStepCents == null) {
+      throw new BadRequestException('Recurring plans need a minimum price and a price drop per renewal');
+    }
+    if (p.recurringFloorCents > p.priceCents) {
+      throw new BadRequestException('The minimum price cannot be higher than the starting price');
     }
   }
 

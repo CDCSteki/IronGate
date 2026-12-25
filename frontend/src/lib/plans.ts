@@ -9,6 +9,9 @@ export interface Plan {
   durationDays: number;
   includesClasses: boolean;
   includesLockers: boolean;
+  recurring: boolean;
+  recurringFloorCents: number | null;
+  recurringStepCents: number | null;
   active: boolean;
 }
 
@@ -19,6 +22,9 @@ export interface PlanInput {
   durationDays: number;
   includesClasses: boolean;
   includesLockers: boolean;
+  recurring: boolean;
+  recurringFloorCents?: number;
+  recurringStepCents?: number;
 }
 
 export const listAllPlans = () => api<Plan[]>('/plans/all');
