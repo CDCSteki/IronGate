@@ -7,6 +7,8 @@ import { Logo } from './Logo';
 // Colegii (sau tu) adaugă aici câte un rând pentru fiecare pagină nouă
 const NAV: { to: string; label: string; roles?: Role[] }[] = [
   { to: '/', label: 'Home' },
+  { to: '/subscription', label: 'Subscription', roles: ['MEMBER'] },
+  { to: '/payments', label: 'Payments', roles: ['MEMBER'] },
   { to: '/admin', label: 'Admin', roles: ['ADMIN'] },
   { to: '/admin/plans', label: 'Plans', roles: ['ADMIN'] },
 ];
