@@ -38,3 +38,7 @@ export class UpdateClassSessionDto {
   @IsOptional() @IsDateString() endsAt?: string;
   @IsOptional() @IsInt() @Min(1) @Max(500) capacity?: number;
 }
+
+export class CancelClassSessionDto {
+  @IsOptional() @IsString() @MinLength(3) @MaxLength(300) reason?: string;
+}

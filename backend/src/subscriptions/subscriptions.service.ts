@@ -378,9 +378,9 @@ export class SubscriptionsService {
     return (await this.getActiveSubscription(userId)) !== null;
   }
 
-  async getActiveSubscription(userId: number) {
+  async getActiveSubscription(userId: number, db: Prisma.TransactionClient = this.prisma) {
     const now = new Date();
-    return this.prisma.subscription.findFirst({
+    return db.subscription.findFirst({
       where: {
         userId,
         status: SubscriptionStatus.ACTIVE,

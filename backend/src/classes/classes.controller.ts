@@ -14,6 +14,7 @@ import {
 import { Role } from '@prisma/client';
 import { Auth } from '../auth/roles.decorator';
 import {
+  CancelClassSessionDto,
   CreateClassSessionDto,
   CreateClassTypeDto,
   UpdateClassSessionDto,
@@ -101,8 +102,12 @@ export class ClassesController {
 
   @Auth(Role.INSTRUCTOR, Role.MANAGER, Role.ADMIN)
   @Post('sessions/:id/cancel')
-  cancelSession(@Req() req: any, @Param('id', ParseIntPipe) id: number) {
-    return this.classes.cancelSession(req.user, id);
+  cancelSession(
+    @Req() req: any,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto?: CancelClassSessionDto,
+  ) {
+    return this.classes.cancelSession(req.user, id, dto);
   }
 
   @Auth(Role.MANAGER, Role.ADMIN)
@@ -111,7 +116,7 @@ export class ClassesController {
     return this.classes.deleteSession(req.user, id);
   }
 
-  // ---------- Bookings (SCRUM-25) ----------
+  // ---------- Bookings & waiting list (SCRUM-25 / SCRUM-26) ----------
 
   @Auth(Role.MEMBER)
   @Get('bookings/mine')
@@ -123,14 +128,32 @@ export class ClassesController {
   }
 
   @Auth(Role.MEMBER)
+  @Post('bookings/:id/cancel')
+  cancelBooking(@Req() req: any, @Param('id', ParseIntPipe) id: number) {
+    return this.classes.cancelBooking(req.user.userId, id);
+  }
+
+  @Auth(Role.MEMBER)
   @Post('sessions/:id/book')
   bookSession(@Req() req: any, @Param('id', ParseIntPipe) id: number) {
     return this.classes.bookSession(req.user.userId, id);
+  }
+
+  @Auth(Role.MEMBER)
+  @Post('sessions/:id/waitlist')
+  joinWaitlist(@Req() req: any, @Param('id', ParseIntPipe) id: number) {
+    return this.classes.joinWaitlist(req.user.userId, id);
   }
 
   @Auth(Role.INSTRUCTOR, Role.MANAGER, Role.ADMIN)
   @Get('sessions/:id/bookings')
   sessionBookings(@Req() req: any, @Param('id', ParseIntPipe) id: number) {
     return this.classes.listSessionBookings(req.user, id);
+  }
+
+  @Auth(Role.INSTRUCTOR, Role.MANAGER, Role.ADMIN)
+  @Get('sessions/:id/waitlist')
+  sessionWaitlist(@Req() req: any, @Param('id', ParseIntPipe) id: number) {
+    return this.classes.listSessionWaitlist(req.user, id);
   }
 }
