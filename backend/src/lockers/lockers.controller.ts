@@ -16,6 +16,9 @@ import {
   CreateLockersBulkDto,
   ListLockersQueryDto,
   MemberLockCommandDto,
+  ForceOpenDto,
+  ListLockerAuditQueryDto,
+  StaffLockerActionDto,
 } from './dto/locker.dto';
 import { LOCKER_TRANSITIONS } from './locker-state-machine';
 import { LockersService } from './lockers.service';
@@ -47,6 +50,17 @@ export class LockersController {
   @Get('state-machine')
   stateMachine() {
     return LOCKER_TRANSITIONS;
+  }
+
+  @Auth(Role.HELPDESK, Role.MANAGER, Role.ADMIN)
+  @Get('audit-log')
+  auditLog(@Query() query: ListLockerAuditQueryDto) {
+    return this.lockers.listAuditLog({
+      lockerId:
+        query.lockerId !== undefined ? Number(query.lockerId) : undefined,
+      action: query.action,
+      limit: query.limit !== undefined ? Number(query.limit) : undefined,
+    });
   }
 
   @Auth(Role.ADMIN)
@@ -97,6 +111,59 @@ export class LockersController {
   @Post(':id/release')
   release(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
     return this.lockers.release(req.user.userId, id);
+  }
+
+  // Staff actions (SCRUM-22); every one is recorded in the audit log.
+  // Manual trigger of the closing-time release (static route, before ':id').
+  @Auth(Role.HELPDESK, Role.ADMIN)
+  @Post('auto-release')
+  async autoRelease() {
+    return { released: await this.lockers.autoReleaseAll() };
+  }
+
+  @Auth(Role.HELPDESK, Role.ADMIN)
+  @Post(':id/force-open')
+  forceOpen(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: any,
+    @Body() dto: ForceOpenDto,
+  ) {
+    return this.lockers.forceOpen(
+      req.user.userId,
+      id,
+      dto.reason,
+      dto.simulateFailure,
+    );
+  }
+
+  @Auth(Role.HELPDESK, Role.ADMIN)
+  @Post(':id/force-release')
+  forceRelease(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: any,
+    @Body() dto: StaffLockerActionDto,
+  ) {
+    return this.lockers.forceRelease(req.user.userId, id, dto.reason);
+  }
+
+  @Auth(Role.HELPDESK, Role.ADMIN)
+  @Post(':id/mark-faulty')
+  markFaulty(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: any,
+    @Body() dto: StaffLockerActionDto,
+  ) {
+    return this.lockers.markFaulty(req.user.userId, id, dto.reason);
+  }
+
+  @Auth(Role.HELPDESK, Role.ADMIN)
+  @Post(':id/mark-repaired')
+  markRepaired(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: any,
+    @Body() dto: StaffLockerActionDto,
+  ) {
+    return this.lockers.markRepaired(req.user.userId, id, dto.reason);
   }
 
   // Diagnostic endpoint to exercise the (simulated) lock hardware.

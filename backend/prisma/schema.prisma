@@ -33,6 +33,8 @@ model User {
   payments           Payment[]
   visits             Visit[]
   lockerReservations LockerReservation[]
+  lockerAuditActed   LockerAuditLog[]    @relation("AuditActor")
+  lockerAuditTarget  LockerAuditLog[]    @relation("AuditTarget")
 }
 
 enum SubscriptionStatus {
@@ -139,6 +141,7 @@ model Locker {
   createdAt    DateTime            @default(now())
   updatedAt    DateTime            @updatedAt
   reservations LockerReservation[]
+  auditLogs    LockerAuditLog[]
 
   @@index([status])
 }
@@ -157,4 +160,38 @@ model LockerReservation {
 
   @@index([userId, reservedAt])
   @@index([lockerId, reservedAt])
+}
+
+enum LockerAuditAction {
+  RESERVE
+  OPEN
+  CLOSE
+  RELEASE
+  FORCE_OPEN
+  FORCE_RELEASE
+  MARK_FAULTY
+  MARK_REPAIRED
+  AUTO_RELEASE
+}
+
+// Append-only record of every locker action (member and staff).
+// success = false records a hardware failure (no state change).
+model LockerAuditLog {
+  id           Int               @id @default(autoincrement())
+  lockerId     Int
+  locker       Locker            @relation(fields: [lockerId], references: [id])
+  actorId      Int?
+  actor        User?             @relation("AuditActor", fields: [actorId], references: [id], onDelete: Restrict)
+  targetUserId Int?
+  targetUser   User?             @relation("AuditTarget", fields: [targetUserId], references: [id])
+  action       LockerAuditAction
+  fromStatus   LockerStatus?
+  toStatus     LockerStatus?
+  success      Boolean           @default(true)
+  reason       String?
+  createdAt    DateTime          @default(now())
+
+  @@index([lockerId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([createdAt])
 }

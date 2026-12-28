@@ -1,4 +1,5 @@
-﻿import { LockerStatus } from '@prisma/client';
+import { LockerAuditAction, LockerStatus } from '@prisma/client';
+import { Type } from 'class-transformer';
 import {
   IsBoolean,
   IsEnum,
@@ -10,6 +11,7 @@ import {
   Max,
   MaxLength,
   Min,
+  MinLength,
 } from 'class-validator';
 
 export class CreateLockerDto {
@@ -55,4 +57,35 @@ export class MemberLockCommandDto {
   @IsOptional()
   @IsBoolean()
   simulateFailure?: boolean;
+}
+
+export class StaffLockerActionDto {
+  @IsString()
+  @MinLength(3)
+  @MaxLength(200)
+  reason!: string;
+}
+
+export class ForceOpenDto extends StaffLockerActionDto {
+  @IsOptional()
+  @IsBoolean()
+  simulateFailure?: boolean;
+}
+
+export class ListLockerAuditQueryDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  lockerId?: number;
+
+  @IsOptional()
+  @IsEnum(LockerAuditAction)
+  action?: LockerAuditAction;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(200)
+  limit?: number;
 }

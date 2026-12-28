@@ -4,10 +4,12 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { LockerStatus, Prisma } from '@prisma/client';
+import { Cron } from '@nestjs/schedule';
+import { LockerAuditAction, LockerStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import {
@@ -24,8 +26,13 @@ const WITH_ACTIVE_RESERVATION = {
   },
 } satisfies Prisma.LockerInclude;
 
+// Same closing time as the automatic check-out (SCRUM-18): 23:00 server time.
+const CLOSING_TIME_CRON = '0 23 * * *';
+
 @Injectable()
 export class LockersService {
+  private readonly logger = new Logger(LockersService.name);
+
   constructor(
     private prisma: PrismaService,
     @Inject(LOCK_CONTROLLER) private lockController: LockController,
@@ -192,6 +199,14 @@ export class LockersService {
           LockerStatus.RESERVED,
           tx,
         );
+        await this.audit(tx, {
+          lockerId,
+          actorId: userId,
+          targetUserId: userId,
+          action: 'RESERVE',
+          fromStatus: LockerStatus.FREE,
+          toStatus: LockerStatus.RESERVED,
+        });
       });
     } catch (e) {
       if (
@@ -232,8 +247,21 @@ export class LockersService {
         `Cannot open a locker that is ${locker.status}`,
       );
     }
-    await this.sendLockCommand(lockerId, 'open', simulateFailure);
+    await this.lockCommandAudited(
+      { lockerId, actorId: userId, targetUserId: userId, action: 'OPEN' },
+      locker.status,
+      'open',
+      simulateFailure,
+    );
     await this.transition(lockerId, locker.status, LockerStatus.OPEN);
+    await this.audit(this.prisma, {
+      lockerId,
+      actorId: userId,
+      targetUserId: userId,
+      action: 'OPEN',
+      fromStatus: locker.status,
+      toStatus: LockerStatus.OPEN,
+    });
     return this.findMine(userId);
   }
 
@@ -245,8 +273,21 @@ export class LockersService {
         `Cannot close a locker that is ${locker.status}`,
       );
     }
-    await this.sendLockCommand(lockerId, 'close', simulateFailure);
+    await this.lockCommandAudited(
+      { lockerId, actorId: userId, targetUserId: userId, action: 'CLOSE' },
+      locker.status,
+      'close',
+      simulateFailure,
+    );
     await this.transition(lockerId, LockerStatus.OPEN, LockerStatus.OCCUPIED);
+    await this.audit(this.prisma, {
+      lockerId,
+      actorId: userId,
+      targetUserId: userId,
+      action: 'CLOSE',
+      fromStatus: LockerStatus.OPEN,
+      toStatus: LockerStatus.OCCUPIED,
+    });
     return this.findMine(userId);
   }
 
@@ -267,7 +308,259 @@ export class LockersService {
       });
       if (count === 0) throw new ConflictException('Locker already released');
       await this.transition(lockerId, locker.status, LockerStatus.FREE, tx);
+      await this.audit(tx, {
+        lockerId,
+        actorId: userId,
+        targetUserId: userId,
+        action: 'RELEASE',
+        fromStatus: locker.status,
+        toStatus: LockerStatus.FREE,
+      });
     });
     return { released: true };
+  }
+
+  // ---------- Audit log & staff actions (SCRUM-22) ----------
+
+  private audit(
+    db: Prisma.TransactionClient | PrismaService,
+    entry: Prisma.LockerAuditLogUncheckedCreateInput,
+  ) {
+    return db.lockerAuditLog.create({ data: entry });
+  }
+
+  /** Sends a lock command; on hardware failure records a failed audit entry and rethrows 503. */
+  private async lockCommandAudited(
+    entry: Pick<
+      Prisma.LockerAuditLogUncheckedCreateInput,
+      'lockerId' | 'actorId' | 'targetUserId' | 'action' | 'reason'
+    >,
+    status: LockerStatus,
+    command: 'open' | 'close',
+    simulateFailure?: boolean,
+  ) {
+    try {
+      await this.sendLockCommand(entry.lockerId, command, simulateFailure);
+    } catch (e) {
+      if (e instanceof ServiceUnavailableException) {
+        await this.audit(this.prisma, {
+          ...entry,
+          fromStatus: status,
+          toStatus: status,
+          success: false,
+        });
+      }
+      throw e;
+    }
+  }
+
+  /** Audit log, newest first. */
+  listAuditLog(filter: {
+    lockerId?: number;
+    action?: LockerAuditAction;
+    limit?: number;
+  }) {
+    return this.prisma.lockerAuditLog.findMany({
+      where: { lockerId: filter.lockerId, action: filter.action },
+      include: {
+        locker: { select: { id: true, code: true } },
+        actor: { select: { id: true, email: true, role: true } },
+        targetUser: { select: { id: true, email: true } },
+      },
+      orderBy: { id: 'desc' },
+      take: filter.limit ?? 50,
+    });
+  }
+
+  /** Active reservation of a locker (or null). */
+  private activeReservation(
+    db: Prisma.TransactionClient | PrismaService,
+    lockerId: number,
+  ) {
+    return db.lockerReservation.findFirst({
+      where: { lockerId, releasedAt: null },
+    });
+  }
+
+  /** Staff: opens a locker regardless of owner (RESERVED/OCCUPIED/OPEN). Hardware failure -> 503, logged. */
+  async forceOpen(
+    staffId: number,
+    lockerId: number,
+    reason: string,
+    simulateFailure?: boolean,
+  ) {
+    const locker = await this.findOne(lockerId);
+    if (
+      locker.status !== 'RESERVED' &&
+      locker.status !== 'OCCUPIED' &&
+      locker.status !== 'OPEN'
+    ) {
+      throw new BadRequestException(
+        `Cannot force open a locker that is ${locker.status}`,
+      );
+    }
+    const targetUserId = locker.reservations[0]?.userId;
+    await this.lockCommandAudited(
+      {
+        lockerId,
+        actorId: staffId,
+        targetUserId,
+        action: 'FORCE_OPEN',
+        reason,
+      },
+      locker.status,
+      'open',
+      simulateFailure,
+    );
+    if (locker.status !== 'OPEN') {
+      await this.transition(lockerId, locker.status, LockerStatus.OPEN);
+    }
+    await this.audit(this.prisma, {
+      lockerId,
+      actorId: staffId,
+      targetUserId,
+      action: 'FORCE_OPEN',
+      fromStatus: locker.status,
+      toStatus: LockerStatus.OPEN,
+      reason,
+    });
+    return this.findOne(lockerId);
+  }
+
+  /** Staff: releases a locker from its member (RESERVED/OPEN/OCCUPIED -> FREE). */
+  async forceRelease(staffId: number, lockerId: number, reason: string) {
+    const locker = await this.findOne(lockerId);
+    if (
+      locker.status !== 'RESERVED' &&
+      locker.status !== 'OCCUPIED' &&
+      locker.status !== 'OPEN'
+    ) {
+      throw new BadRequestException(
+        `Cannot force release a locker that is ${locker.status}`,
+      );
+    }
+    await this.prisma.$transaction(async (tx) => {
+      const reservation = await this.activeReservation(tx, lockerId);
+      if (reservation) {
+        await tx.lockerReservation.updateMany({
+          where: { id: reservation.id, releasedAt: null },
+          data: { releasedAt: new Date() },
+        });
+      }
+      await this.transition(lockerId, locker.status, LockerStatus.FREE, tx);
+      await this.audit(tx, {
+        lockerId,
+        actorId: staffId,
+        targetUserId: reservation?.userId,
+        action: 'FORCE_RELEASE',
+        fromStatus: locker.status,
+        toStatus: LockerStatus.FREE,
+        reason,
+      });
+    });
+    return this.findOne(lockerId);
+  }
+
+  /** Staff: marks a locker faulty (any other status); an active reservation is released. */
+  async markFaulty(staffId: number, lockerId: number, reason: string) {
+    const locker = await this.findOne(lockerId);
+    if (locker.status === 'FAULTY') {
+      throw new BadRequestException('Locker is already faulty');
+    }
+    await this.prisma.$transaction(async (tx) => {
+      const reservation = await this.activeReservation(tx, lockerId);
+      if (reservation) {
+        await tx.lockerReservation.updateMany({
+          where: { id: reservation.id, releasedAt: null },
+          data: { releasedAt: new Date() },
+        });
+      }
+      await this.transition(lockerId, locker.status, LockerStatus.FAULTY, tx);
+      await this.audit(tx, {
+        lockerId,
+        actorId: staffId,
+        targetUserId: reservation?.userId,
+        action: 'MARK_FAULTY',
+        fromStatus: locker.status,
+        toStatus: LockerStatus.FAULTY,
+        reason,
+      });
+    });
+    return this.findOne(lockerId);
+  }
+
+  /**
+   * Closing time: frees every RESERVED/OPEN/OCCUPIED locker so nothing is left
+   * overnight. FAULTY lockers are untouched. Each release is audited as AUTO_RELEASE
+   * (no actor). Returns the number of lockers released.
+   */
+  @Cron(CLOSING_TIME_CRON)
+  async handleClosingAutoRelease() {
+    const released = await this.autoReleaseAll();
+    this.logger.log(`Auto released ${released} locker(s) at closing time`);
+  }
+
+  async autoReleaseAll() {
+    const lockers = await this.prisma.locker.findMany({
+      where: { status: { in: ['RESERVED', 'OPEN', 'OCCUPIED'] } },
+      select: { id: true, status: true },
+    });
+    let released = 0;
+    for (const locker of lockers) {
+      try {
+        await this.prisma.$transaction(async (tx) => {
+          const reservation = await this.activeReservation(tx, locker.id);
+          if (reservation) {
+            await tx.lockerReservation.updateMany({
+              where: { id: reservation.id, releasedAt: null },
+              data: { releasedAt: new Date() },
+            });
+          }
+          await this.transition(
+            locker.id,
+            locker.status,
+            LockerStatus.FREE,
+            tx,
+          );
+          await this.audit(tx, {
+            lockerId: locker.id,
+            actorId: null,
+            targetUserId: reservation?.userId,
+            action: 'AUTO_RELEASE',
+            fromStatus: locker.status,
+            toStatus: LockerStatus.FREE,
+            reason: 'Closing-time automatic release',
+          });
+        });
+        released++;
+      } catch (e) {
+        // Locker changed state meanwhile (409) - skip it, the next run catches it.
+        this.logger.warn(
+          `Skipped locker ${locker.id}: ${(e as Error).message}`,
+        );
+      }
+    }
+    return released;
+  }
+
+  /** Staff: marks a repaired locker as free again (FAULTY -> FREE). */
+  async markRepaired(staffId: number, lockerId: number, reason: string) {
+    await this.prisma.$transaction(async (tx) => {
+      await this.transition(
+        lockerId,
+        LockerStatus.FAULTY,
+        LockerStatus.FREE,
+        tx,
+      );
+      await this.audit(tx, {
+        lockerId,
+        actorId: staffId,
+        action: 'MARK_REPAIRED',
+        fromStatus: LockerStatus.FAULTY,
+        toStatus: LockerStatus.FREE,
+        reason,
+      });
+    });
+    return this.findOne(lockerId);
   }
 }
