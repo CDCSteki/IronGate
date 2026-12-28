@@ -158,7 +158,7 @@ export class ClassesController {
     return this.classes.listSessionWaitlist(req.user, id);
   }
 
-  @Auth(Role.INSTRUCTOR, Role.MANAGER, Role.ADMIN)
+  @Auth(Role.INSTRUCTOR)
   @Patch('sessions/:sessionId/bookings/:bookingId/attendance')
   markAttendance(
     @Req() req: any,

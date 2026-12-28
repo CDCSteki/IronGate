@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '../auth/useAuth';
 import { Alert } from '../components/Alert';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
@@ -24,11 +26,15 @@ function formatSessionTime(startsAt: string, endsAt: string) {
   return `${dateStr} · ${start.toLocaleTimeString('en-GB', timeFmt)} – ${end.toLocaleTimeString('en-GB', timeFmt)}`;
 }
 
+const ATTENDANCE_OPEN_BEFORE_START_MS = 5 * 60 * 1000;
+
 export default function ClassAttendancePage() {
+  const { user } = useAuth();
   const { id } = useParams();
   const sessionId = Number(id);
   const validId = Number.isInteger(sessionId) && sessionId > 0;
   const queryClient = useQueryClient();
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const session = useQuery({
     queryKey: ['class-sessions', 'detail', sessionId],
@@ -56,6 +62,17 @@ export default function ClassAttendancePage() {
     },
   });
 
+  const startsAtMs = session.data ? new Date(session.data.startsAt).getTime() : null;
+  const attendanceOpensAtMs =
+    startsAtMs !== null ? startsAtMs - ATTENDANCE_OPEN_BEFORE_START_MS : null;
+  const attendanceWindowOpen = attendanceOpensAtMs !== null && nowMs >= attendanceOpensAtMs;
+
+  useEffect(() => {
+    if (attendanceOpensAtMs === null || attendanceWindowOpen) return;
+    const timer = window.setInterval(() => setNowMs(Date.now()), 15_000);
+    return () => window.clearInterval(timer);
+  }, [attendanceOpensAtMs, attendanceWindowOpen]);
+
   if (!validId) {
     return (
       <div className="flex flex-col gap-4">
@@ -75,6 +92,11 @@ export default function ClassAttendancePage() {
   const unmarkedCount = list.filter((p) => p.attended === null).length;
   const waitlistEntries = waitlist.data ?? [];
   const isCanceled = session.data?.status === 'CANCELED';
+  const isAssignedInstructor =
+    user?.role === 'INSTRUCTOR' && session.data?.instructorId === user.userId;
+  const canMarkAttendance = isAssignedInstructor && !isCanceled && attendanceWindowOpen;
+  const attendanceOpensLabel =
+    attendanceOpensAtMs !== null ? formatDateTime(new Date(attendanceOpensAtMs).toISOString()) : '';
 
   return (
     <div className="flex flex-col gap-6">
@@ -88,7 +110,9 @@ export default function ClassAttendancePage() {
           </Link>
           <h1 className="mt-2 text-2xl font-bold">Participants & attendance</h1>
           <p className="mt-1 text-sm text-muted">
-            View enrolled members, check the waiting list, and mark attendance.
+            {user?.role === 'INSTRUCTOR'
+              ? 'View enrolled members, check the waiting list, and mark attendance starting 5 minutes before the class.'
+              : 'View enrolled members, waiting list, and attendance status.'}
           </p>
         </div>
       </div>
@@ -114,9 +138,8 @@ export default function ClassAttendancePage() {
               )}
             </div>
             <span
-              className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                isCanceled ? 'bg-danger-soft text-danger' : 'bg-brand-soft text-brand-dark'
-              }`}
+              className={`rounded-full px-3 py-1 text-xs font-semibold ${isCanceled ? 'bg-danger-soft text-danger' : 'bg-brand-soft text-brand-dark'
+                }`}
             >
               {isCanceled ? 'Canceled' : 'Scheduled'}
             </span>
@@ -151,6 +174,12 @@ export default function ClassAttendancePage() {
 
       {attendanceMutation.error && <Alert>{attendanceMutation.error.message}</Alert>}
       {participants.error && <Alert>{participants.error.message}</Alert>}
+
+      {isAssignedInstructor && !isCanceled && !attendanceWindowOpen && attendanceOpensLabel && (
+        <div className="rounded-2xl bg-mist px-4 py-3 text-sm text-ink ring-1 ring-line">
+          Attendance marking opens 5 minutes before the class starts ({attendanceOpensLabel}).
+        </div>
+      )}
 
       <Card>
         <div className="flex items-center justify-between gap-2">
@@ -202,24 +231,28 @@ export default function ClassAttendancePage() {
                     </p>
                   </div>
 
-                  <div className="flex gap-2">
-                    <Button
-                      variant={p.attended === true ? 'primary' : 'soft'}
-                      disabled={isCanceled || busy || p.attended === true}
-                      onClick={() => attendanceMutation.mutate({ bookingId: p.id, attended: true })}
-                    >
-                      Present
-                    </Button>
-                    <Button
-                      variant={p.attended === false ? 'danger' : 'ghost'}
-                      disabled={isCanceled || busy || p.attended === false}
-                      onClick={() =>
-                        attendanceMutation.mutate({ bookingId: p.id, attended: false })
-                      }
-                    >
-                      Absent
-                    </Button>
-                  </div>
+                  {isAssignedInstructor && (
+                    <div className="flex gap-2">
+                      <Button
+                        variant={p.attended === true ? 'primary' : 'soft'}
+                        disabled={!canMarkAttendance || busy || p.attended === true}
+                        onClick={() =>
+                          attendanceMutation.mutate({ bookingId: p.id, attended: true })
+                        }
+                      >
+                        Present
+                      </Button>
+                      <Button
+                        variant={p.attended === false ? 'danger' : 'ghost'}
+                        disabled={!canMarkAttendance || busy || p.attended === false}
+                        onClick={() =>
+                          attendanceMutation.mutate({ bookingId: p.id, attended: false })
+                        }
+                      >
+                        Absent
+                      </Button>
+                    </div>
+                  )}
                 </div>
               );
             })}

@@ -36,6 +36,7 @@ const BOOKING_INCLUDE = {
 
 const MAX_BOOKING_RETRIES = 3;
 const DEFAULT_CANCEL_DEADLINE_MINUTES = 120;
+const ATTENDANCE_OPEN_BEFORE_START_MINUTES = 5;
 
 @Injectable()
 export class ClassesService {
@@ -522,9 +523,20 @@ export class ClassesService {
 
   async markAttendance(actor: Actor, sessionId: number, bookingId: number, attended: boolean) {
     const session = await this.findSession(sessionId);
-    this.assertCanManage(actor, session.instructorId);
+    if (actor.role !== Role.INSTRUCTOR || session.instructorId !== actor.userId) {
+      throw new ForbiddenException('Only the assigned instructor can mark attendance');
+    }
     if (session.status === ClassSessionStatus.CANCELED) {
       throw new BadRequestException('Cannot mark attendance for a canceled session');
+    }
+
+    const attendanceOpensAt = new Date(
+      session.startsAt.getTime() - ATTENDANCE_OPEN_BEFORE_START_MINUTES * 60_000,
+    );
+    if (new Date() < attendanceOpensAt) {
+      throw new BadRequestException(
+        `Attendance can only be marked starting ${ATTENDANCE_OPEN_BEFORE_START_MINUTES} minutes before the session starts`,
+      );
     }
 
     const booking = await this.prisma.classBooking.findFirst({
