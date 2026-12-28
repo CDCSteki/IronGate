@@ -3,6 +3,7 @@ import { Role } from '@prisma/client';
 import { Auth } from '../auth/roles.decorator';
 import { DashboardsService } from './dashboards.service';
 import {
+  InstructorDashboardQueryDto,
   ManagerDashboardQueryDto,
   SearchMembersQueryDto,
 } from './dto/dashboard.dto';
@@ -15,6 +16,18 @@ export class DashboardsController {
   @Get('member')
   memberDashboard(@Req() req: any) {
     return this.dashboards.getMemberDashboard(req.user.userId);
+  }
+
+  @Auth(Role.INSTRUCTOR)
+  @Get('instructor')
+  instructorDashboard(
+    @Req() req: any,
+    @Query() query: InstructorDashboardQueryDto,
+  ) {
+    return this.dashboards.getInstructorDashboard(
+      req.user.userId,
+      query.days ?? 30,
+    );
   }
 
   @Auth(Role.HELPDESK)

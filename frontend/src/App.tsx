@@ -17,6 +17,7 @@ import ClassesCalendarPage from './pages/ClassesCalendarPage';
 import MyBookingsPage from './pages/MyBookingsPage';
 import ClassAttendancePage from './pages/ClassAttendancePage';
 import HelpdeskDashboardPage from './pages/HelpdeskDashboardPage';
+import InstructorDashboardPage from './pages/InstructorDashboardPage';
 import ManagerDashboardPage from './pages/ManagerDashboardPage';
 
 export default function App() {
@@ -38,6 +39,9 @@ export default function App() {
           </Route>
           <Route element={<ProtectedRoute roles={['MEMBER', 'INSTRUCTOR', 'MANAGER', 'ADMIN']} />}>
             <Route path="/classes" element={<ClassesCalendarPage />} />
+          </Route>
+          <Route element={<ProtectedRoute roles={['INSTRUCTOR']} />}>
+            <Route path="/instructor" element={<InstructorDashboardPage />} />
           </Route>
           <Route element={<ProtectedRoute roles={['INSTRUCTOR', 'MANAGER', 'ADMIN']} />}>
             <Route path="/classes/manage" element={<ClassesManagePage />} />

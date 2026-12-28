@@ -16,3 +16,12 @@ export class ManagerDashboardQueryDto {
   @Max(365)
   days?: number;
 }
+
+export class InstructorDashboardQueryDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(7)
+  @Max(365)
+  days?: number;
+}

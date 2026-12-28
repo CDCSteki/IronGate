@@ -860,4 +860,292 @@ export class DashboardsService {
       recentAuditLog,
     };
   }
+
+  async getInstructorDashboard(instructorId: number, days = 30) {
+    const now = new Date();
+    const since = new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
+    const todayStart = new Date(now);
+    todayStart.setHours(0, 0, 0, 0);
+    const tomorrowStart = new Date(todayStart.getTime() + 24 * 60 * 60 * 1000);
+
+    const [
+      instructor,
+      upcomingSessionsRaw,
+      periodSessionsRaw,
+      sessionsTaughtAllTime,
+      sessionsTodayCount,
+    ] = await Promise.all([
+      this.prisma.user.findUnique({
+        where: { id: instructorId },
+        select: { id: true, fullName: true, email: true, createdAt: true },
+      }),
+      this.prisma.classSession.findMany({
+        where: {
+          instructorId,
+          status: ClassSessionStatus.SCHEDULED,
+          startsAt: { gte: now },
+        },
+        include: {
+          classType: { select: { id: true, name: true, durationMin: true } },
+          bookings: {
+            where: {
+              status: {
+                in: [ClassBookingStatus.CONFIRMED, ClassBookingStatus.WAITLISTED],
+              },
+            },
+            select: { status: true },
+          },
+        },
+        orderBy: { startsAt: 'asc' },
+      }),
+      this.prisma.classSession.findMany({
+        where: {
+          instructorId,
+          startsAt: { gte: since, lte: now },
+        },
+        include: {
+          classType: { select: { id: true, name: true, durationMin: true } },
+          bookings: {
+            where: {
+              status: {
+                in: [ClassBookingStatus.CONFIRMED, ClassBookingStatus.WAITLISTED],
+              },
+            },
+            select: { status: true, attended: true, userId: true },
+          },
+        },
+        orderBy: { startsAt: 'desc' },
+      }),
+      this.prisma.classSession.count({
+        where: {
+          instructorId,
+          status: ClassSessionStatus.SCHEDULED,
+          startsAt: { lte: now },
+        },
+      }),
+      this.prisma.classSession.count({
+        where: {
+          instructorId,
+          status: ClassSessionStatus.SCHEDULED,
+          startsAt: { gte: todayStart, lt: tomorrowStart },
+        },
+      }),
+    ]);
+
+    if (!instructor) {
+      throw new NotFoundException('Instructor not found');
+    }
+
+    // Upcoming sessions stats
+    let waitlistedCountUpcoming = 0;
+    const upcomingSessions = upcomingSessionsRaw.map((s) => {
+      let confirmedCount = 0;
+      let waitlistedCount = 0;
+      for (const b of s.bookings) {
+        if (b.status === ClassBookingStatus.CONFIRMED) confirmedCount += 1;
+        else if (b.status === ClassBookingStatus.WAITLISTED) waitlistedCount += 1;
+      }
+      waitlistedCountUpcoming += waitlistedCount;
+      const fillRatePct =
+        s.capacity > 0 ? Math.round((confirmedCount / s.capacity) * 100) : 0;
+
+      return {
+        id: s.id,
+        startsAt: s.startsAt,
+        endsAt: s.endsAt,
+        capacity: s.capacity,
+        classType: s.classType,
+        confirmedCount,
+        waitlistedCount,
+        fillRatePct,
+      };
+    });
+
+    // Period (past) sessions stats
+    let sessionsTaughtInPeriod = 0;
+    let canceledSessionsInPeriod = 0;
+    let totalMinutesTaught = 0;
+    let totalCapacityInPeriod = 0;
+    let totalConfirmedInPeriod = 0;
+    let totalAttendedInPeriod = 0;
+    let totalAbsentInPeriod = 0;
+    let totalUnmarkedInPeriod = 0;
+    let unmarkedPastSessionsCount = 0;
+    const uniqueMemberIds = new Set<number>();
+
+    const classTypeMap = new Map<
+      number,
+      {
+        classTypeId: number;
+        name: string;
+        durationMin: number;
+        sessionsCount: number;
+        totalCapacity: number;
+        confirmedBookings: number;
+        waitlistedBookings: number;
+        attendedCount: number;
+        markedCount: number;
+      }
+    >();
+
+    // Weekday buckets: 0 = Mon ... 6 = Sun
+    const weekdayLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const byWeekday = weekdayLabels.map((label, index) => ({
+      dayIndex: index,
+      label,
+      sessionsCount: 0,
+      confirmedBookings: 0,
+    }));
+
+    const recentSessions = periodSessionsRaw.map((s) => {
+      let confirmedCount = 0;
+      let waitlistedCount = 0;
+      let attendedCount = 0;
+      let absentCount = 0;
+      let unmarkedCount = 0;
+
+      for (const b of s.bookings) {
+        if (b.status === ClassBookingStatus.CONFIRMED) {
+          confirmedCount += 1;
+          if (s.status === ClassSessionStatus.SCHEDULED) {
+            uniqueMemberIds.add(b.userId);
+          }
+          if (b.attended === true) attendedCount += 1;
+          else if (b.attended === false) absentCount += 1;
+          else unmarkedCount += 1;
+        } else if (b.status === ClassBookingStatus.WAITLISTED) {
+          waitlistedCount += 1;
+        }
+      }
+
+      const markedCount = attendedCount + absentCount;
+      const fillRatePct =
+        s.capacity > 0 ? Math.round((confirmedCount / s.capacity) * 100) : 0;
+      const attendanceRatePct =
+        markedCount > 0 ? Math.round((attendedCount / markedCount) * 100) : null;
+
+      if (s.status === ClassSessionStatus.CANCELED) {
+        canceledSessionsInPeriod += 1;
+      } else {
+        sessionsTaughtInPeriod += 1;
+        const durationMin = Math.max(
+          0,
+          Math.round((s.endsAt.getTime() - s.startsAt.getTime()) / 60000),
+        );
+        totalMinutesTaught += durationMin;
+        totalCapacityInPeriod += s.capacity;
+        totalConfirmedInPeriod += confirmedCount;
+        totalAttendedInPeriod += attendedCount;
+        totalAbsentInPeriod += absentCount;
+        totalUnmarkedInPeriod += unmarkedCount;
+        if (confirmedCount > 0 && unmarkedCount > 0) {
+          unmarkedPastSessionsCount += 1;
+        }
+
+        const existing = classTypeMap.get(s.classType.id) ?? {
+          classTypeId: s.classType.id,
+          name: s.classType.name,
+          durationMin: s.classType.durationMin,
+          sessionsCount: 0,
+          totalCapacity: 0,
+          confirmedBookings: 0,
+          waitlistedBookings: 0,
+          attendedCount: 0,
+          markedCount: 0,
+        };
+        existing.sessionsCount += 1;
+        existing.totalCapacity += s.capacity;
+        existing.confirmedBookings += confirmedCount;
+        existing.waitlistedBookings += waitlistedCount;
+        existing.attendedCount += attendedCount;
+        existing.markedCount += markedCount;
+        classTypeMap.set(s.classType.id, existing);
+
+        // JS getDay(): 0 = Sun, 1 = Mon ... 6 = Sat -> convert to 0 = Mon ... 6 = Sun
+        const mondayIndex = (s.startsAt.getDay() + 6) % 7;
+        byWeekday[mondayIndex].sessionsCount += 1;
+        byWeekday[mondayIndex].confirmedBookings += confirmedCount;
+      }
+
+      return {
+        id: s.id,
+        startsAt: s.startsAt,
+        endsAt: s.endsAt,
+        capacity: s.capacity,
+        status: s.status,
+        cancelReason: s.cancelReason,
+        classType: s.classType,
+        confirmedCount,
+        waitlistedCount,
+        attendedCount,
+        absentCount,
+        unmarkedCount,
+        fillRatePct,
+        attendanceRatePct,
+      };
+    });
+
+    const totalMarkedInPeriod = totalAttendedInPeriod + totalAbsentInPeriod;
+    const avgFillRatePct =
+      totalCapacityInPeriod > 0
+        ? Math.round((totalConfirmedInPeriod / totalCapacityInPeriod) * 100)
+        : 0;
+    const attendanceRatePct =
+      totalMarkedInPeriod > 0
+        ? Math.round((totalAttendedInPeriod / totalMarkedInPeriod) * 100)
+        : null;
+
+    const byClassType = Array.from(classTypeMap.values())
+      .map((ct) => ({
+        classTypeId: ct.classTypeId,
+        name: ct.name,
+        durationMin: ct.durationMin,
+        sessionsCount: ct.sessionsCount,
+        totalCapacity: ct.totalCapacity,
+        confirmedBookings: ct.confirmedBookings,
+        waitlistedBookings: ct.waitlistedBookings,
+        attendedCount: ct.attendedCount,
+        markedCount: ct.markedCount,
+        fillRatePct:
+          ct.totalCapacity > 0
+            ? Math.round((ct.confirmedBookings / ct.totalCapacity) * 100)
+            : 0,
+        attendanceRatePct:
+          ct.markedCount > 0
+            ? Math.round((ct.attendedCount / ct.markedCount) * 100)
+            : null,
+      }))
+      .sort(
+        (a, b) =>
+          b.sessionsCount - a.sessionsCount ||
+          b.confirmedBookings - a.confirmedBookings ||
+          a.name.localeCompare(b.name),
+      );
+
+    return {
+      instructor,
+      periodDays: days,
+      summary: {
+        upcomingSessionsCount: upcomingSessions.length,
+        sessionsTodayCount,
+        sessionsTaughtInPeriod,
+        sessionsTaughtAllTime,
+        canceledSessionsInPeriod,
+        totalHoursTaughtInPeriod: Number((totalMinutesTaught / 60).toFixed(1)),
+        totalConfirmedInPeriod,
+        uniqueMembersInPeriod: uniqueMemberIds.size,
+        avgFillRatePct,
+        attendanceRatePct,
+        attendedCountInPeriod: totalAttendedInPeriod,
+        absentCountInPeriod: totalAbsentInPeriod,
+        unmarkedCountInPeriod: totalUnmarkedInPeriod,
+        unmarkedPastSessionsCount,
+        waitlistedCountUpcoming,
+      },
+      upcomingSessions: upcomingSessions.slice(0, 10),
+      recentSessions: recentSessions.slice(0, 15),
+      byClassType,
+      byWeekday,
+    };
+  }
 }

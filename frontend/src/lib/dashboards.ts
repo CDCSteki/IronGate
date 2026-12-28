@@ -286,6 +286,99 @@ export interface AdminDashboardData {
 
 export const getAdminDashboard = () => api<AdminDashboardData>('/dashboards/admin');
 
+// Instructor dashboard
+
+export interface InstructorUpcomingSession {
+  id: number;
+  startsAt: string;
+  endsAt: string;
+  capacity: number;
+  classType: {
+    id: number;
+    name: string;
+    durationMin: number;
+  };
+  confirmedCount: number;
+  waitlistedCount: number;
+  fillRatePct: number;
+}
+
+export interface InstructorRecentSession {
+  id: number;
+  startsAt: string;
+  endsAt: string;
+  capacity: number;
+  status: 'SCHEDULED' | 'CANCELED';
+  cancelReason: string | null;
+  classType: {
+    id: number;
+    name: string;
+    durationMin: number;
+  };
+  confirmedCount: number;
+  waitlistedCount: number;
+  attendedCount: number;
+  absentCount: number;
+  unmarkedCount: number;
+  fillRatePct: number;
+  attendanceRatePct: number | null;
+}
+
+export interface InstructorClassTypeStats {
+  classTypeId: number;
+  name: string;
+  durationMin: number;
+  sessionsCount: number;
+  totalCapacity: number;
+  confirmedBookings: number;
+  waitlistedBookings: number;
+  attendedCount: number;
+  markedCount: number;
+  fillRatePct: number;
+  attendanceRatePct: number | null;
+}
+
+export interface InstructorWeekdayPoint {
+  dayIndex: number;
+  label: string;
+  sessionsCount: number;
+  confirmedBookings: number;
+}
+
+export interface InstructorDashboardData {
+  instructor: {
+    id: number;
+    fullName: string;
+    email: string;
+    createdAt: string;
+  };
+  periodDays: number;
+  summary: {
+    upcomingSessionsCount: number;
+    sessionsTodayCount: number;
+    sessionsTaughtInPeriod: number;
+    sessionsTaughtAllTime: number;
+    canceledSessionsInPeriod: number;
+    totalHoursTaughtInPeriod: number;
+    totalConfirmedInPeriod: number;
+    uniqueMembersInPeriod: number;
+    avgFillRatePct: number;
+    attendanceRatePct: number | null;
+    attendedCountInPeriod: number;
+    absentCountInPeriod: number;
+    unmarkedCountInPeriod: number;
+    unmarkedPastSessionsCount: number;
+    waitlistedCountUpcoming: number;
+  };
+  upcomingSessions: InstructorUpcomingSession[];
+  recentSessions: InstructorRecentSession[];
+  byClassType: InstructorClassTypeStats[];
+  byWeekday: InstructorWeekdayPoint[];
+}
+
+export const getInstructorDashboard = (days = 30) =>
+  api<InstructorDashboardData>(`/dashboards/instructor?days=${days}`);
+
 export const updateUserRole = (userId: number, role: Role) =>
   api<{ id: number; email: string; fullName: string; role: Role }>(`/users/${userId}/role`, {
     method: 'PATCH',
