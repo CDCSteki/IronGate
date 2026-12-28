@@ -50,3 +50,9 @@ export class LockCommandDto {
   @IsBoolean()
   simulateFailure?: boolean;
 }
+
+export class MemberLockCommandDto {
+  @IsOptional()
+  @IsBoolean()
+  simulateFailure?: boolean;
+}

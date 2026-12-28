@@ -1,4 +1,4 @@
-﻿import {
+import {
   Body,
   Controller,
   Get,
@@ -6,6 +6,7 @@
   ParseIntPipe,
   Post,
   Query,
+  Req,
 } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { Auth } from '../auth/roles.decorator';
@@ -14,6 +15,7 @@ import {
   LockCommandDto,
   CreateLockersBulkDto,
   ListLockersQueryDto,
+  MemberLockCommandDto,
 } from './dto/locker.dto';
 import { LOCKER_TRANSITIONS } from './locker-state-machine';
 import { LockersService } from './lockers.service';
@@ -29,6 +31,18 @@ export class LockersController {
   }
 
   // Static routes before ':id'
+  @Auth(Role.MEMBER)
+  @Get('available')
+  available() {
+    return this.lockers.listAvailable();
+  }
+
+  @Auth(Role.MEMBER)
+  @Get('me')
+  mine(@Req() req: any) {
+    return this.lockers.findMine(req.user.userId);
+  }
+
   @Auth()
   @Get('state-machine')
   stateMachine() {
@@ -51,6 +65,38 @@ export class LockersController {
   @Post()
   create(@Body() dto: CreateLockerDto) {
     return this.lockers.create(dto.code);
+  }
+
+  @Auth(Role.MEMBER)
+  @Post(':id/reserve')
+  reserve(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+    return this.lockers.reserve(req.user.userId, id);
+  }
+
+  @Auth(Role.MEMBER)
+  @Post(':id/open')
+  open(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: any,
+    @Body() dto: MemberLockCommandDto,
+  ) {
+    return this.lockers.open(req.user.userId, id, dto.simulateFailure);
+  }
+
+  @Auth(Role.MEMBER)
+  @Post(':id/close')
+  close(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: any,
+    @Body() dto: MemberLockCommandDto,
+  ) {
+    return this.lockers.close(req.user.userId, id, dto.simulateFailure);
+  }
+
+  @Auth(Role.MEMBER)
+  @Post(':id/release')
+  release(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+    return this.lockers.release(req.user.userId, id);
   }
 
   // Diagnostic endpoint to exercise the (simulated) lock hardware.
