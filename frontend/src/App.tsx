@@ -11,6 +11,7 @@ import SubscriptionPage from './pages/SubscriptionPage';
 import PaymentsPage from './pages/PaymentsPage';
 import CheckinPage from './pages/CheckinPage';
 import TerminalPage from './pages/TerminalPage';
+import LockersPage from './pages/LockersPage';
 
 export default function App() {
   return (
@@ -22,6 +23,7 @@ export default function App() {
         <Route element={<AppLayout />}>
           <Route path="/" element={<HomePage />} />
           <Route path="/forbidden" element={<ForbiddenPage />} />
+          <Route path="/lockers" element={<LockersPage />} />
           <Route element={<ProtectedRoute roles={['MEMBER']} />}>
             <Route path="/subscription" element={<SubscriptionPage />} />
             <Route path="/payments" element={<PaymentsPage />} />

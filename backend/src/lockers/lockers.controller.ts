@@ -46,6 +46,13 @@ export class LockersController {
     return this.lockers.findMine(req.user.userId);
   }
 
+  // Grid for any authenticated user (SCRUM-23): code + status only, no personal data.
+  @Auth()
+  @Get('grid')
+  grid() {
+    return this.lockers.listGrid();
+  }
+
   @Auth()
   @Get('state-machine')
   stateMachine() {

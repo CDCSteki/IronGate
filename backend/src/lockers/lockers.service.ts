@@ -47,6 +47,13 @@ export class LockersService {
     });
   }
 
+  listGrid() {
+    return this.prisma.locker.findMany({
+      select: { id: true, code: true, status: true },
+      orderBy: { code: 'asc' },
+    });
+  }
+
   async findOne(id: number) {
     const locker = await this.prisma.locker.findUnique({
       where: { id },
