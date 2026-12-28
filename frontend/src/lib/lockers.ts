@@ -6,6 +6,20 @@ export interface GridLocker {
   id: number;
   code: string;
   status: LockerStatus;
+  row: number;
+  col: number;
+}
+
+export interface StaffLocker extends GridLocker {
+  reservations: {
+    id: number;
+    reservedAt: string;
+    user: {
+      id: number;
+      email: string;
+      fullName: string;
+    };
+  }[];
 }
 
 export interface MyLocker {
@@ -23,6 +37,8 @@ export const STATUS_LABEL: Record<LockerStatus, string> = {
 };
 
 export const listLockerGrid = () => api<GridLocker[]>('/lockers/grid');
+
+export const listStaffLockers = () => api<StaffLocker[]>('/lockers');
 
 // Nest sends an empty body (not "null") when the member has no locker, so the
 // response may be empty or fail JSON parsing; treat both as "no locker".
@@ -94,16 +110,28 @@ export interface LockerAuditEntry {
   createdAt: string;
 }
 
-export const createLocker = (code: string) =>
+export const createLocker = (code: string, position?: { row: number; col: number }) =>
   api<GridLocker>('/lockers', {
     method: 'POST',
-    body: JSON.stringify({ code }),
+    body: JSON.stringify(position ? { code, row: position.row, col: position.col } : { code }),
   });
 
 export const createLockersBulk = (count: number, prefix?: string) =>
   api<GridLocker[]>('/lockers/bulk', {
     method: 'POST',
     body: JSON.stringify(prefix ? { count, prefix } : { count }),
+  });
+
+export const renameLocker = (id: number, code: string) =>
+  api<StaffLocker>(`/lockers/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ code }),
+  });
+
+export const updateLockerLayout = (items: { id: number; row: number; col: number }[]) =>
+  api<StaffLocker[]>('/lockers/layout', {
+    method: 'PATCH',
+    body: JSON.stringify({ items }),
   });
 
 export const listLockerAuditLog = (params?: {

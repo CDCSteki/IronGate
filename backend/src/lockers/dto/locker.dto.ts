@@ -1,6 +1,8 @@
 import { LockerAuditAction, LockerStatus } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
+  ArrayMinSize,
+  IsArray,
   IsBoolean,
   IsEnum,
   IsIn,
@@ -12,6 +14,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
 
 export class CreateLockerDto {
@@ -21,6 +24,51 @@ export class CreateLockerDto {
     message: 'code may only contain letters, digits and dashes',
   })
   code!: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(50)
+  row?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(50)
+  col?: number;
+}
+
+export class UpdateLockerDto {
+  @IsString()
+  @MaxLength(20)
+  @Matches(/^[A-Za-z0-9-]+$/, {
+    message: 'code may only contain letters, digits and dashes',
+  })
+  code!: string;
+}
+
+export class LockerLayoutItemDto {
+  @IsInt()
+  @Min(1)
+  id!: number;
+
+  @IsInt()
+  @Min(0)
+  @Max(50)
+  row!: number;
+
+  @IsInt()
+  @Min(0)
+  @Max(50)
+  col!: number;
+}
+
+export class UpdateLockerLayoutDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => LockerLayoutItemDto)
+  items!: LockerLayoutItemDto[];
 }
 
 export class CreateLockersBulkDto {

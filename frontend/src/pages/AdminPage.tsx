@@ -8,24 +8,16 @@ import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { Field } from '../components/Field';
 import { getAdminDashboard, updateUserRole } from '../lib/dashboards';
-import type { AdminLockerItem } from '../lib/dashboards';
 import {
   AUDIT_ACTION_LABEL,
   STATUS_LABEL as LOCKER_STATUS_LABEL,
-  createLocker,
-  createLockersBulk,
-  forceOpenLocker,
-  forceReleaseLocker,
   listLockerAuditLog,
-  markLockerFaulty,
-  markLockerRepaired,
 } from '../lib/lockers';
-import type { LockerAuditAction, LockerStatus } from '../lib/lockers';
+import type { LockerAuditAction } from '../lib/lockers';
 import { formatDuration as formatPlanDuration, formatPrice, updatePlan } from '../lib/plans';
 import { formatDate, formatDateTime } from '../lib/subscriptions';
 
-type AdminTab = 'users' | 'plans' | 'lockers' | 'audit';
-type StaffLockerAction = 'force-open' | 'force-release' | 'mark-faulty' | 'mark-repaired';
+type AdminTab = 'users' | 'plans' | 'audit';
 
 const ROLES: Role[] = ['MEMBER', 'INSTRUCTOR', 'HELPDESK', 'MANAGER', 'ADMIN'];
 
@@ -35,24 +27,6 @@ const ROLE_LABEL: Record<Role, string> = {
   HELPDESK: 'Help desk',
   MANAGER: 'Manager',
   ADMIN: 'Admin',
-};
-
-const LOCKER_STATUSES: LockerStatus[] = ['FREE', 'RESERVED', 'OCCUPIED', 'OPEN', 'FAULTY'];
-
-const LOCKER_TILE: Record<LockerStatus, string> = {
-  FREE: 'bg-emerald-50 text-emerald-800 ring-emerald-300',
-  RESERVED: 'bg-honey/25 text-amber-900 ring-honey',
-  OCCUPIED: 'bg-brand-soft text-brand-dark ring-brand',
-  OPEN: 'bg-sky-50 text-sky-800 ring-sky-300',
-  FAULTY: 'bg-danger-soft text-danger ring-danger',
-};
-
-const LOCKER_DOT: Record<LockerStatus, string> = {
-  FREE: 'bg-emerald-400',
-  RESERVED: 'bg-honey',
-  OCCUPIED: 'bg-brand',
-  OPEN: 'bg-sky-400',
-  FAULTY: 'bg-danger',
 };
 
 const AUDIT_ACTIONS: LockerAuditAction[] = [
@@ -81,17 +55,6 @@ export default function AdminPage() {
 
   // Plans tab state
   const [planError, setPlanError] = useState<string | null>(null);
-
-  // Lockers tab state
-  const [lockerFilter, setLockerFilter] = useState<LockerStatus | 'ALL'>('ALL');
-  const [selectedLockerId, setSelectedLockerId] = useState<number | null>(null);
-  const [actionReason, setActionReason] = useState('');
-  const [lockerFeedback, setLockerFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(
-    null,
-  );
-  const [newLockerCode, setNewLockerCode] = useState('');
-  const [bulkCount, setBulkCount] = useState('5');
-  const [bulkPrefix, setBulkPrefix] = useState('L-');
 
   // Audit tab state
   const [auditActionFilter, setAuditActionFilter] = useState<LockerAuditAction | 'ALL'>('ALL');
@@ -139,82 +102,6 @@ export default function AdminPage() {
     onError: (e: Error) => setPlanError(e.message),
   });
 
-  const createLockerMutation = useMutation({
-    mutationFn: (code: string) => createLocker(code),
-    onMutate: () => setLockerFeedback(null),
-    onSuccess: (created) => {
-      setNewLockerCode('');
-      setLockerFeedback({ type: 'ok', text: `Created locker ${created.code}.` });
-      qc.invalidateQueries({ queryKey: ['dashboard', 'admin'] });
-      qc.invalidateQueries({ queryKey: ['lockers'] });
-    },
-    onError: (e: Error) => setLockerFeedback({ type: 'err', text: e.message }),
-  });
-
-  const createBulkMutation = useMutation({
-    mutationFn: ({ count, prefix }: { count: number; prefix: string }) =>
-      createLockersBulk(count, prefix),
-    onMutate: () => setLockerFeedback(null),
-    onSuccess: (created) => {
-      setLockerFeedback({
-        type: 'ok',
-        text: `Created ${created.length} ${created.length === 1 ? 'locker' : 'lockers'}.`,
-      });
-      qc.invalidateQueries({ queryKey: ['dashboard', 'admin'] });
-      qc.invalidateQueries({ queryKey: ['lockers'] });
-    },
-    onError: (e: Error) => setLockerFeedback({ type: 'err', text: e.message }),
-  });
-
-  const staffLockerMutation = useMutation({
-    mutationFn: ({
-      lockerId,
-      action,
-      reason,
-    }: {
-      lockerId: number;
-      action: StaffLockerAction;
-      reason: string;
-    }) => {
-      switch (action) {
-        case 'force-open':
-          return forceOpenLocker(lockerId, reason);
-        case 'force-release':
-          return forceReleaseLocker(lockerId, reason);
-        case 'mark-faulty':
-          return markLockerFaulty(lockerId, reason);
-        case 'mark-repaired':
-          return markLockerRepaired(lockerId, reason);
-      }
-    },
-    onMutate: () => setLockerFeedback(null),
-    onSuccess: (updated) => {
-      setActionReason('');
-      setLockerFeedback({
-        type: 'ok',
-        text: `Locker ${updated.code} is now ${LOCKER_STATUS_LABEL[updated.status].toLowerCase()}.`,
-      });
-      qc.invalidateQueries({ queryKey: ['dashboard', 'admin'] });
-      qc.invalidateQueries({ queryKey: ['lockers'] });
-    },
-    onError: (e: Error) => {
-      setLockerFeedback({ type: 'err', text: e.message });
-      qc.invalidateQueries({ queryKey: ['dashboard', 'admin'] });
-    },
-  });
-
-  const runStaffAction = (locker: AdminLockerItem, action: StaffLockerAction) => {
-    const trimmed = actionReason.trim();
-    if (trimmed.length < 3) {
-      setLockerFeedback({
-        type: 'err',
-        text: 'Please enter a reason (at least 3 characters) before running a locker action.',
-      });
-      return;
-    }
-    staffLockerMutation.mutate({ lockerId: locker.id, action, reason: trimmed });
-  };
-
   if (dashboard.isPending) {
     return <p className="text-sm text-muted">Loading admin dashboard…</p>;
   }
@@ -232,10 +119,6 @@ export default function AdminPage() {
     return u.fullName.toLowerCase().includes(q) || u.email.toLowerCase().includes(q);
   });
 
-  const filteredLockers =
-    lockerFilter === 'ALL' ? lockers : lockers.filter((l) => l.status === lockerFilter);
-  const selectedLocker = lockers.find((l) => l.id === selectedLockerId) ?? null;
-
   const auditEntries = tab === 'audit' ? (auditQuery.data ?? recentAuditLog) : recentAuditLog;
 
   return (
@@ -244,10 +127,13 @@ export default function AdminPage() {
         <div>
           <h1 className="text-2xl font-bold">Admin dashboard</h1>
           <p className="mt-1 text-sm text-muted">
-            Manage users, subscription plans, lockers, and inspect the locker audit log.
+            Manage users, subscription plans, and inspect the locker audit log.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Link to="/lockers">
+            <Button variant="soft">Manage lockers</Button>
+          </Link>
           <Link to="/admin/plans">
             <Button>Manage plans</Button>
           </Link>
@@ -302,7 +188,6 @@ export default function AdminPage() {
           [
             ['users', `Users (${summary.totalUsers})`],
             ['plans', `Plans (${summary.totalPlans})`],
-            ['lockers', `Lockers (${summary.lockerSummary.total})`],
             ['audit', `Audit log (${summary.totalAuditEntries})`],
           ] as [AdminTab, string][]
         ).map(([key, label]) => (
@@ -518,236 +403,7 @@ export default function AdminPage() {
         </Card>
       )}
 
-      {/* TAB 3: LOCKERS */}
-      {tab === 'lockers' && (
-        <div className="flex flex-col gap-6">
-          {/* Create lockers */}
-          <Card className="grid gap-6 md:grid-cols-2">
-            <form
-              className="flex flex-col gap-3"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const code = newLockerCode.trim();
-                if (!code) return;
-                createLockerMutation.mutate(code);
-              }}
-            >
-              <div>
-                <h2 className="text-base font-bold">Add a single locker</h2>
-                <p className="text-xs text-muted">Letters, digits, and dashes only (e.g. A-01).</p>
-              </div>
-              <div className="flex items-end gap-2">
-                <div className="flex-1">
-                  <Field
-                    label="Locker code"
-                    placeholder="e.g. A-01"
-                    value={newLockerCode}
-                    onChange={(e) => setNewLockerCode(e.target.value)}
-                    required
-                  />
-                </div>
-                <Button type="submit" disabled={createLockerMutation.isPending}>
-                  Add locker
-                </Button>
-              </div>
-            </form>
-
-            <form
-              className="flex flex-col gap-3"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const count = Number(bulkCount);
-                if (!Number.isInteger(count) || count < 1 || count > 200) return;
-                createBulkMutation.mutate({ count, prefix: bulkPrefix.trim() });
-              }}
-            >
-              <div>
-                <h2 className="text-base font-bold">Bulk create lockers</h2>
-                <p className="text-xs text-muted">
-                  Generates sequential codes using the next available numbers.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-end gap-2">
-                <div className="w-24">
-                  <Field
-                    label="Count"
-                    type="number"
-                    min={1}
-                    max={200}
-                    value={bulkCount}
-                    onChange={(e) => setBulkCount(e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="w-28">
-                  <Field
-                    label="Prefix"
-                    placeholder="L-"
-                    value={bulkPrefix}
-                    onChange={(e) => setBulkPrefix(e.target.value)}
-                  />
-                </div>
-                <Button type="submit" variant="soft" disabled={createBulkMutation.isPending}>
-                  Create batch
-                </Button>
-              </div>
-            </form>
-          </Card>
-
-          {/* Locker grid + staff actions */}
-          <Card className="flex flex-col gap-5">
-            <div>
-              <h2 className="text-lg font-bold">Locker management</h2>
-              <p className="text-xs text-muted">
-                Select any locker to inspect its occupant or run an administrative action.
-              </p>
-            </div>
-
-            {lockerFeedback?.type === 'err' && <Alert>{lockerFeedback.text}</Alert>}
-            {lockerFeedback?.type === 'ok' && (
-              <p className="rounded-xl bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-800">
-                {lockerFeedback.text}
-              </p>
-            )}
-
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => setLockerFilter('ALL')}
-                className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
-                  lockerFilter === 'ALL'
-                    ? 'bg-brand text-white'
-                    : 'bg-mist text-muted hover:text-ink'
-                }`}
-              >
-                All ({summary.lockerSummary.total})
-              </button>
-              {LOCKER_STATUSES.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => setLockerFilter(s)}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
-                    lockerFilter === s
-                      ? 'bg-brand text-white'
-                      : 'bg-mist text-muted hover:text-ink'
-                  }`}
-                >
-                  <span aria-hidden="true" className={`h-2 w-2 rounded-full ${LOCKER_DOT[s]}`} />
-                  {LOCKER_STATUS_LABEL[s]} ({summary.lockerSummary[s]})
-                </button>
-              ))}
-            </div>
-
-            {filteredLockers.length === 0 ? (
-              <p className="text-sm text-muted">No lockers match the selected status.</p>
-            ) : (
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-6">
-                {filteredLockers.map((locker) => {
-                  const isSelected = locker.id === selectedLockerId;
-                  return (
-                    <button
-                      key={locker.id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedLockerId(isSelected ? null : locker.id);
-                        setLockerFeedback(null);
-                      }}
-                      className={`flex flex-col items-start rounded-2xl p-3 text-left ring-1 transition-all ${
-                        LOCKER_TILE[locker.status]
-                      } ${isSelected ? 'ring-2 ring-ink shadow-sm' : 'hover:brightness-95'}`}
-                    >
-                      <span className="text-sm font-bold">{locker.code}</span>
-                      <span className="text-[11px] font-medium opacity-85">
-                        {LOCKER_STATUS_LABEL[locker.status]}
-                      </span>
-                      {locker.activeReservation && (
-                        <span className="mt-1 w-full truncate text-[11px] opacity-80">
-                          {locker.activeReservation.user.fullName}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {selectedLocker && (
-              <div className="flex flex-col gap-3 rounded-2xl border border-line bg-mist/60 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="font-bold text-ink">
-                      Locker {selectedLocker.code} · {LOCKER_STATUS_LABEL[selectedLocker.status]}
-                    </h3>
-                    {selectedLocker.activeReservation ? (
-                      <p className="text-xs text-muted">
-                        Assigned to {selectedLocker.activeReservation.user.fullName} (
-                        {selectedLocker.activeReservation.user.email}) since{' '}
-                        {formatDateTime(selectedLocker.activeReservation.reservedAt)}
-                      </p>
-                    ) : (
-                      <p className="text-xs text-muted">No active reservation.</p>
-                    )}
-                  </div>
-                  <Button variant="ghost" onClick={() => setSelectedLockerId(null)}>
-                    Close
-                  </Button>
-                </div>
-
-                <div className="max-w-md">
-                  <Field
-                    label="Reason for staff action"
-                    placeholder="e.g. Lock mechanism repaired"
-                    value={actionReason}
-                    onChange={(e) => setActionReason(e.target.value)}
-                  />
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  {(selectedLocker.status === 'RESERVED' ||
-                    selectedLocker.status === 'OCCUPIED' ||
-                    selectedLocker.status === 'OPEN') && (
-                    <>
-                      <Button
-                        disabled={staffLockerMutation.isPending}
-                        onClick={() => runStaffAction(selectedLocker, 'force-open')}
-                      >
-                        Force open
-                      </Button>
-                      <Button
-                        variant="soft"
-                        disabled={staffLockerMutation.isPending}
-                        onClick={() => runStaffAction(selectedLocker, 'force-release')}
-                      >
-                        Force release
-                      </Button>
-                    </>
-                  )}
-                  {selectedLocker.status !== 'FAULTY' && (
-                    <Button
-                      variant="danger"
-                      disabled={staffLockerMutation.isPending}
-                      onClick={() => runStaffAction(selectedLocker, 'mark-faulty')}
-                    >
-                      Mark faulty
-                    </Button>
-                  )}
-                  {selectedLocker.status === 'FAULTY' && (
-                    <Button
-                      disabled={staffLockerMutation.isPending}
-                      onClick={() => runStaffAction(selectedLocker, 'mark-repaired')}
-                    >
-                      Mark repaired
-                    </Button>
-                  )}
-                </div>
-              </div>
-            )}
-          </Card>
-        </div>
-      )}
-
-      {/* TAB 4: AUDIT LOG */}
+      {/* TAB 3: AUDIT LOG */}
       {tab === 'audit' && (
         <Card className="flex flex-col gap-4">
           <div className="flex flex-wrap items-end justify-between gap-4">

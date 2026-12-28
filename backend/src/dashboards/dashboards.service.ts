@@ -235,7 +235,7 @@ export class DashboardsService {
             take: 1,
           },
         },
-        orderBy: { code: 'asc' },
+        orderBy: [{ row: 'asc' }, { col: 'asc' }],
       }),
     ]);
 
@@ -255,6 +255,8 @@ export class DashboardsService {
         id: l.id,
         code: l.code,
         status: l.status,
+        row: l.row,
+        col: l.col,
         activeReservation: active
           ? {
               id: active.id,
@@ -769,7 +771,7 @@ export class DashboardsService {
               take: 1,
             },
           },
-          orderBy: { code: 'asc' },
+          orderBy: [{ row: 'asc' }, { col: 'asc' }],
         }),
         this.prisma.lockerAuditLog.count(),
         this.prisma.lockerAuditLog.findMany({

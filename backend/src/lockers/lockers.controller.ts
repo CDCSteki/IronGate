@@ -4,6 +4,7 @@ import {
   Get,
   Param,
   ParseIntPipe,
+  Patch,
   Post,
   Query,
   Req,
@@ -19,6 +20,8 @@ import {
   ForceOpenDto,
   ListLockerAuditQueryDto,
   StaffLockerActionDto,
+  UpdateLockerDto,
+  UpdateLockerLayoutDto,
 } from './dto/locker.dto';
 import { LOCKER_TRANSITIONS } from './locker-state-machine';
 import { LockersService } from './lockers.service';
@@ -76,6 +79,12 @@ export class LockersController {
     return this.lockers.createBulk(dto.count, dto.prefix);
   }
 
+  @Auth(Role.ADMIN)
+  @Patch('layout')
+  updateLayout(@Body() dto: UpdateLockerLayoutDto) {
+    return this.lockers.updateLayout(dto.items);
+  }
+
   @Auth(Role.HELPDESK, Role.MANAGER, Role.ADMIN)
   @Get(':id')
   findOne(@Param('id', ParseIntPipe) id: number) {
@@ -85,7 +94,16 @@ export class LockersController {
   @Auth(Role.ADMIN)
   @Post()
   create(@Body() dto: CreateLockerDto) {
-    return this.lockers.create(dto.code);
+    return this.lockers.create(dto.code, dto.row, dto.col);
+  }
+
+  @Auth(Role.ADMIN)
+  @Patch(':id')
+  rename(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateLockerDto,
+  ) {
+    return this.lockers.rename(id, dto.code);
   }
 
   @Auth(Role.MEMBER)

@@ -1,19 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Alert } from '../components/Alert';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { Field } from '../components/Field';
 import { getHelpdeskDashboard, searchHelpdeskMembers } from '../lib/dashboards';
 import type { HelpdeskLockerItem } from '../lib/dashboards';
-import {
-  STATUS_LABEL as LOCKER_STATUS_LABEL,
-  forceOpenLocker,
-  forceReleaseLocker,
-  markLockerFaulty,
-  markLockerRepaired,
-} from '../lib/lockers';
+import { STATUS_LABEL as LOCKER_STATUS_LABEL } from '../lib/lockers';
 import type { LockerStatus } from '../lib/lockers';
 import {
   STATUS_LABEL as SUB_STATUS_LABEL,
@@ -50,17 +44,10 @@ const SUB_BADGE: Record<SubscriptionStatus, string> = {
 
 const STATUSES: LockerStatus[] = ['FREE', 'RESERVED', 'OCCUPIED', 'OPEN', 'FAULTY'];
 
-type StaffLockerAction = 'force-open' | 'force-release' | 'mark-faulty' | 'mark-repaired';
-
 export default function HelpdeskDashboardPage() {
-  const qc = useQueryClient();
   const [searchInput, setSearchInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [lockerFilter, setLockerFilter] = useState<LockerStatus | 'ALL'>('ALL');
-  const [selectedLockerId, setSelectedLockerId] = useState<number | null>(null);
-  const [actionReason, setActionReason] = useState('');
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedQuery(searchInput), 250);
@@ -78,53 +65,23 @@ export default function HelpdeskDashboardPage() {
     queryFn: () => searchHelpdeskMembers(debouncedQuery),
   });
 
-  const staffAction = useMutation({
-    mutationFn: ({
-      lockerId,
-      action,
-      reason,
-    }: {
-      lockerId: number;
-      action: StaffLockerAction;
-      reason: string;
-    }) => {
-      switch (action) {
-        case 'force-open':
-          return forceOpenLocker(lockerId, reason);
-        case 'force-release':
-          return forceReleaseLocker(lockerId, reason);
-        case 'mark-faulty':
-          return markLockerFaulty(lockerId, reason);
-        case 'mark-repaired':
-          return markLockerRepaired(lockerId, reason);
-      }
-    },
-    onMutate: () => {
-      setActionError(null);
-      setActionSuccess(null);
-    },
-    onSuccess: (updated) => {
-      setActionReason('');
-      setActionSuccess(
-        `Locker ${updated.code} is now ${LOCKER_STATUS_LABEL[updated.status].toLowerCase()}.`,
-      );
-      qc.invalidateQueries({ queryKey: ['dashboard', 'helpdesk'] });
-      qc.invalidateQueries({ queryKey: ['lockers'] });
-    },
-    onError: (e: Error) => {
-      setActionError(e.message);
-      qc.invalidateQueries({ queryKey: ['dashboard', 'helpdesk'] });
-    },
-  });
-
-  const runStaffAction = (locker: HelpdeskLockerItem, action: StaffLockerAction) => {
-    const trimmed = actionReason.trim();
-    if (trimmed.length < 3) {
-      setActionError('Please enter a reason (at least 3 characters) before running a locker action.');
-      return;
+  const lockerList = dashboard.data?.lockers;
+  const { numRows, numCols, cellMap } = useMemo(() => {
+    const items = lockerList ?? [];
+    const map = new Map<string, HelpdeskLockerItem>();
+    let maxRow = 0;
+    let maxCol = 0;
+    for (const l of items) {
+      map.set(`${l.row}:${l.col}`, l);
+      if (l.row > maxRow) maxRow = l.row;
+      if (l.col > maxCol) maxCol = l.col;
     }
-    staffAction.mutate({ lockerId: locker.id, action, reason: trimmed });
-  };
+    return {
+      numRows: items.length > 0 ? maxRow + 1 : 0,
+      numCols: items.length > 0 ? maxCol + 1 : 0,
+      cellMap: map,
+    };
+  }, [lockerList]);
 
   if (dashboard.isPending) {
     return <p className="text-sm text-muted">Loading help desk dashboard…</p>;
@@ -136,9 +93,6 @@ export default function HelpdeskDashboardPage() {
 
   const { currentlyInGym, todayVisitsCount, lockerSummary, lockers } = dashboard.data;
   const inUseLockers = lockerSummary.RESERVED + lockerSummary.OCCUPIED + lockerSummary.OPEN;
-  const filteredLockers =
-    lockerFilter === 'ALL' ? lockers : lockers.filter((l) => l.status === lockerFilter);
-  const selectedLocker = lockers.find((l) => l.id === selectedLockerId) ?? null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -364,18 +318,22 @@ export default function HelpdeskDashboardPage() {
         )}
       </Card>
 
-      {/* Locker overview with staff actions */}
+      {/* Read-only physical locker overview */}
       <Card className="flex flex-col gap-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-lg font-bold">Locker overview</h2>
             <p className="text-xs text-muted">
-              Select a locker to inspect its occupant or run a staff action.
+              Live physical layout. Open the Lockers page to force open, release, or report faulty
+              lockers.
             </p>
           </div>
+          <Link to="/lockers">
+            <Button variant="soft">Manage lockers</Button>
+          </Link>
         </div>
 
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter lockers by status">
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Highlight lockers by status">
           <button
             type="button"
             onClick={() => setLockerFilter('ALL')}
@@ -404,114 +362,43 @@ export default function HelpdeskDashboardPage() {
           ))}
         </div>
 
-        {filteredLockers.length === 0 ? (
-          <p className="text-sm text-muted">No lockers match the selected status.</p>
+        {lockers.length === 0 ? (
+          <p className="text-sm text-muted">No lockers have been created yet.</p>
         ) : (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-6">
-            {filteredLockers.map((locker) => {
-              const isSelected = locker.id === selectedLockerId;
-              return (
-                <button
-                  key={locker.id}
-                  type="button"
-                  onClick={() => {
-                    setSelectedLockerId(isSelected ? null : locker.id);
-                    setActionError(null);
-                    setActionSuccess(null);
-                  }}
-                  className={`flex flex-col items-start rounded-2xl p-3 text-left ring-1 transition-all ${
-                    LOCKER_TILE[locker.status]
-                  } ${isSelected ? 'ring-2 ring-ink shadow-sm' : 'hover:brightness-95'}`}
-                >
-                  <span className="text-sm font-bold">{locker.code}</span>
-                  <span className="text-[11px] font-medium opacity-85">
-                    {LOCKER_STATUS_LABEL[locker.status]}
-                  </span>
-                  {locker.activeReservation && (
-                    <span className="mt-1 w-full truncate text-[11px] opacity-80">
-                      {locker.activeReservation.user.fullName}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {selectedLocker && (
-          <div className="rounded-2xl border border-line bg-mist/60 p-4 flex flex-col gap-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="font-bold text-ink">
-                  Locker {selectedLocker.code} · {LOCKER_STATUS_LABEL[selectedLocker.status]}
-                </h3>
-                {selectedLocker.activeReservation ? (
-                  <p className="text-xs text-muted">
-                    Assigned to {selectedLocker.activeReservation.user.fullName} (
-                    {selectedLocker.activeReservation.user.email}) since{' '}
-                    {formatDateTime(selectedLocker.activeReservation.reservedAt)}
-                  </p>
-                ) : (
-                  <p className="text-xs text-muted">No active reservation.</p>
-                )}
-              </div>
-              <Button variant="ghost" onClick={() => setSelectedLockerId(null)}>
-                Close
-              </Button>
-            </div>
-
-            {actionError && <Alert>{actionError}</Alert>}
-            {actionSuccess && (
-              <p className="rounded-xl bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-800">
-                {actionSuccess}
-              </p>
-            )}
-
-            <div className="max-w-md">
-              <Field
-                label="Reason for staff action"
-                placeholder="e.g. Member forgot items inside"
-                value={actionReason}
-                onChange={(e) => setActionReason(e.target.value)}
-              />
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              {(selectedLocker.status === 'RESERVED' ||
-                selectedLocker.status === 'OCCUPIED' ||
-                selectedLocker.status === 'OPEN') && (
-                <>
-                  <Button
-                    disabled={staffAction.isPending}
-                    onClick={() => runStaffAction(selectedLocker, 'force-open')}
-                  >
-                    Force open
-                  </Button>
-                  <Button
-                    variant="soft"
-                    disabled={staffAction.isPending}
-                    onClick={() => runStaffAction(selectedLocker, 'force-release')}
-                  >
-                    Force release
-                  </Button>
-                </>
-              )}
-              {selectedLocker.status !== 'FAULTY' && (
-                <Button
-                  variant="danger"
-                  disabled={staffAction.isPending}
-                  onClick={() => runStaffAction(selectedLocker, 'mark-faulty')}
-                >
-                  Mark faulty
-                </Button>
-              )}
-              {selectedLocker.status === 'FAULTY' && (
-                <Button
-                  disabled={staffAction.isPending}
-                  onClick={() => runStaffAction(selectedLocker, 'mark-repaired')}
-                >
-                  Mark repaired
-                </Button>
+          <div className="-m-1.5 overflow-x-auto p-1.5">
+            <div
+              className="grid gap-2.5"
+              style={{
+                gridTemplateColumns: `repeat(${numCols}, minmax(88px, 1fr))`,
+              }}
+            >
+              {Array.from({ length: numRows }, (_, row) =>
+                Array.from({ length: numCols }, (_, col) => {
+                  const key = `${row}:${col}`;
+                  const locker = cellMap.get(key);
+                  if (!locker) {
+                    return <div key={key} className="min-h-[68px]" aria-hidden="true" />;
+                  }
+                  const dimmed = lockerFilter !== 'ALL' && locker.status !== lockerFilter;
+                  return (
+                    <div
+                      key={key}
+                      className={`flex min-h-[68px] flex-col items-center justify-center rounded-xl px-2 py-2 text-center ring-1 transition-opacity ${
+                        LOCKER_TILE[locker.status]
+                      } ${dimmed ? 'opacity-30' : ''}`}
+                    >
+                      <span className="truncate max-w-full text-sm font-bold">{locker.code}</span>
+                      <span className="text-[11px] font-medium opacity-85">
+                        {LOCKER_STATUS_LABEL[locker.status]}
+                      </span>
+                      {locker.activeReservation && (
+                        <span className="w-full truncate text-[10px] opacity-80">
+                          {locker.activeReservation.user.fullName}
+                        </span>
+                      )}
+                    </div>
+                  );
+                }),
               )}
             </div>
           </div>

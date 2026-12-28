@@ -93,6 +93,8 @@ export interface HelpdeskLockerItem {
   id: number;
   code: string;
   status: LockerStatus;
+  row: number;
+  col: number;
   activeReservation: {
     id: number;
     reservedAt: string;

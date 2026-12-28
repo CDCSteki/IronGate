@@ -43,14 +43,14 @@ export class LockersService {
     return this.prisma.locker.findMany({
       where: status ? { status } : undefined,
       include: WITH_ACTIVE_RESERVATION,
-      orderBy: { code: 'asc' },
+      orderBy: [{ row: 'asc' }, { col: 'asc' }],
     });
   }
 
   listGrid() {
     return this.prisma.locker.findMany({
-      select: { id: true, code: true, status: true },
-      orderBy: { code: 'asc' },
+      select: { id: true, code: true, status: true, row: true, col: true },
+      orderBy: [{ row: 'asc' }, { col: 'asc' }],
     });
   }
 
@@ -63,16 +63,54 @@ export class LockersService {
     return locker;
   }
 
-  async create(code: string) {
+  private nextFreeSlots(
+    existing: { row: number; col: number }[],
+    count: number,
+  ): { row: number; col: number }[] {
+    const cols = Math.max(8, ...existing.map((l) => l.col + 1));
+    const occupied = new Set(existing.map((l) => `${l.row}:${l.col}`));
+    const slots: { row: number; col: number }[] = [];
+    for (let r = 0; slots.length < count; r++) {
+      for (let c = 0; c < cols && slots.length < count; c++) {
+        const key = `${r}:${c}`;
+        if (!occupied.has(key)) {
+          occupied.add(key);
+          slots.push({ row: r, col: c });
+        }
+      }
+    }
+    return slots;
+  }
+
+  async create(code: string, row?: number, col?: number) {
+    const existingPositions =
+      row === undefined || col === undefined
+        ? await this.prisma.locker.findMany({
+            select: { row: true, col: true },
+          })
+        : [];
+    const slot =
+      row !== undefined && col !== undefined
+        ? { row, col }
+        : this.nextFreeSlots(existingPositions, 1)[0];
+
     try {
       return await this.prisma.locker.create({
-        data: { code: code.toUpperCase() },
+        data: { code: code.trim().toUpperCase(), row: slot.row, col: slot.col },
       });
     } catch (e) {
       if (
         e instanceof Prisma.PrismaClientKnownRequestError &&
         e.code === 'P2002'
       ) {
+        const target = Array.isArray(e.meta?.target)
+          ? e.meta.target.join(',')
+          : String(e.meta?.target ?? '');
+        if (target.includes('row') || target.includes('col')) {
+          throw new ConflictException(
+            'A locker is already placed at that grid position',
+          );
+        }
         throw new ConflictException('A locker with this code already exists');
       }
       throw e;
@@ -81,24 +119,105 @@ export class LockersService {
 
   /** Creates `count` lockers with codes prefix + next free number (e.g. L-001). */
   async createBulk(count: number, prefix = 'L-') {
+    const upperPrefix = prefix.toUpperCase();
     const existing = await this.prisma.locker.findMany({
-      where: { code: { startsWith: prefix } },
-      select: { code: true },
+      select: { code: true, row: true, col: true },
     });
     const used = new Set(existing.map((l) => l.code));
     const codes: string[] = [];
     for (let n = 1; codes.length < count; n++) {
-      const code = `${prefix.toUpperCase()}${String(n).padStart(3, '0')}`;
+      const code = `${upperPrefix}${String(n).padStart(3, '0')}`;
       if (!used.has(code)) codes.push(code);
     }
+    const slots = this.nextFreeSlots(existing, count);
     await this.prisma.locker.createMany({
-      data: codes.map((code) => ({ code })),
+      data: codes.map((code, idx) => ({
+        code,
+        row: slots[idx].row,
+        col: slots[idx].col,
+      })),
       skipDuplicates: true,
     });
     return this.prisma.locker.findMany({
       where: { code: { in: codes } },
-      orderBy: { code: 'asc' },
+      orderBy: [{ row: 'asc' }, { col: 'asc' }],
     });
+  }
+
+  async rename(id: number, code: string) {
+    try {
+      return await this.prisma.locker.update({
+        where: { id },
+        data: { code: code.trim().toUpperCase() },
+        include: WITH_ACTIVE_RESERVATION,
+      });
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError) {
+        if (e.code === 'P2025') {
+          throw new NotFoundException('Locker not found');
+        }
+        if (e.code === 'P2002') {
+          throw new ConflictException('A locker with this code already exists');
+        }
+      }
+      throw e;
+    }
+  }
+
+  async updateLayout(items: { id: number; row: number; col: number }[]) {
+    const seenIds = new Set<number>();
+    const seenPos = new Set<string>();
+    for (const item of items) {
+      if (seenIds.has(item.id)) {
+        throw new BadRequestException('Duplicate locker id in layout update');
+      }
+      seenIds.add(item.id);
+      const key = `${item.row}:${item.col}`;
+      if (seenPos.has(key)) {
+        throw new BadRequestException(
+          `Multiple lockers assigned to grid position (${item.row}, ${item.col})`,
+        );
+      }
+      seenPos.add(key);
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      const all = await tx.locker.findMany({
+        select: { id: true, row: true, col: true },
+      });
+      const existingById = new Map(all.map((l) => [l.id, l]));
+
+      for (const item of items) {
+        if (!existingById.has(item.id)) {
+          throw new NotFoundException(`Locker ${item.id} not found`);
+        }
+      }
+
+      // Check collisions against lockers not included in this update batch
+      for (const l of all) {
+        if (!seenIds.has(l.id) && seenPos.has(`${l.row}:${l.col}`)) {
+          throw new ConflictException(
+            `Grid position (${l.row}, ${l.col}) is already occupied by another locker`,
+          );
+        }
+      }
+
+      // Two-phase move using temporary negative coordinates to allow swaps safely
+      for (const item of items) {
+        await tx.locker.update({
+          where: { id: item.id },
+          data: { row: -item.id, col: -item.id },
+        });
+      }
+      for (const item of items) {
+        await tx.locker.update({
+          where: { id: item.id },
+          data: { row: item.row, col: item.col },
+        });
+      }
+    });
+
+    return this.list();
   }
 
   /**
