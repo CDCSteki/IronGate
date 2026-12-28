@@ -5,6 +5,7 @@ import { Alert } from '../components/Alert';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { Field } from '../components/Field';
+import { useAutoDismiss } from '../hooks/useAutoDismiss';
 import {
   STATUS_LABEL,
   closeLocker,
@@ -69,6 +70,7 @@ export default function LockersPage() {
   const [selectedLockerId, setSelectedLockerId] = useState<number | null>(null);
   const [statusHighlight, setStatusHighlight] = useState<LockerStatus | 'ALL'>('ALL');
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  useAutoDismiss(feedback, () => setFeedback(null), 5000);
 
   // Staff action state
   const [actionReason, setActionReason] = useState('');

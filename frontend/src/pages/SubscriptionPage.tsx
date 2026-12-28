@@ -5,6 +5,7 @@ import { Alert } from '../components/Alert';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { useAutoDismiss } from '../hooks/useAutoDismiss';
 import { formatDuration, formatPrice } from '../lib/plans';
 import type { Plan } from '../lib/plans';
 import type { Subscription } from '../lib/subscriptions';
@@ -35,6 +36,7 @@ export default function SubscriptionPage() {
   const queryClient = useQueryClient();
   const [simulateFailure, setSimulateFailure] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  useAutoDismiss(notice, () => setNotice(null), 5000);
 
   const plans = useQuery({ queryKey: ['plans', 'active'], queryFn: listActivePlans });
   const subs = useQuery({ queryKey: ['subscriptions', 'me'], queryFn: listMySubscriptions });

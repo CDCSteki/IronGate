@@ -5,6 +5,7 @@ import { Alert } from '../components/Alert';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { useAutoDismiss } from '../hooks/useAutoDismiss';
 import { cancelBooking, listMyBookings } from '../lib/classes';
 import type { ClassBooking } from '../lib/classes';
 
@@ -25,6 +26,7 @@ export default function MyBookingsPage() {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<'upcoming' | 'all'>('upcoming');
   const [notice, setNotice] = useState<string | null>(null);
+  useAutoDismiss(notice, () => setNotice(null), 5000);
   const [confirmCancel, setConfirmCancel] = useState<ClassBooking | null>(null);
 
   const bookings = useQuery({

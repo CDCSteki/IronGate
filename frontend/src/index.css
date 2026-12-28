@@ -16,12 +16,39 @@
   --color-danger-soft: #fbe8e8;
 }
 
+html {
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(53, 114, 127, 0.3) transparent;
+}
+
 body {
   margin: 0;
   background: var(--color-mist);
   color: var(--color-ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+}
+
+/* Blended, slim scrollbars for Chromium / WebKit browsers */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: rgba(53, 114, 127, 0.28);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(53, 114, 127, 0.48);
 }
 
 :focus-visible {

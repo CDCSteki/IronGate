@@ -7,6 +7,7 @@ import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Field } from '../components/Field';
+import { useAutoDismiss } from '../hooks/useAutoDismiss';
 import {
   listOpenVisits,
   listRecentVisits,
@@ -53,6 +54,7 @@ export default function TerminalPage() {
   const [overrideReason, setOverrideReason] = useState('');
 
   const [feedback, setFeedback] = useState<Feedback | null>(null);
+  useAutoDismiss(feedback, () => setFeedback(null), 6000);
   const [confirmAutoCheckout, setConfirmAutoCheckout] = useState(false);
 
   const openVisits = useQuery({

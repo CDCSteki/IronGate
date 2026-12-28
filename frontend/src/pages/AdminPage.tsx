@@ -7,6 +7,7 @@ import { Alert } from '../components/Alert';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { Field } from '../components/Field';
+import { useAutoDismiss } from '../hooks/useAutoDismiss';
 import { getAdminDashboard, updateUserRole } from '../lib/dashboards';
 import {
   AUDIT_ACTION_LABEL,
@@ -52,9 +53,11 @@ export default function AdminPage() {
   const [userFeedback, setUserFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(
     null,
   );
+  useAutoDismiss(userFeedback, () => setUserFeedback(null), 5000);
 
   // Plans tab state
   const [planError, setPlanError] = useState<string | null>(null);
+  useAutoDismiss(planError, () => setPlanError(null), 5000);
 
   // Audit tab state
   const [auditActionFilter, setAuditActionFilter] = useState<LockerAuditAction | 'ALL'>('ALL');

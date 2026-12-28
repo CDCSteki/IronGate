@@ -6,6 +6,7 @@ import { Alert } from '../components/Alert';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { useAutoDismiss } from '../hooks/useAutoDismiss';
 import {
   bookSession,
   cancelBooking,
@@ -72,6 +73,7 @@ export default function ClassesCalendarPage() {
   const [weekOffset, setWeekOffset] = useState(0);
   const [selectedTypeId, setSelectedTypeId] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
+  useAutoDismiss(notice, () => setNotice(null), 5000);
   const [confirmCancel, setConfirmCancel] = useState<ClassBooking | null>(null);
 
   const weekStart = useMemo(() => {
