@@ -5,8 +5,9 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { ClassSessionStatus, Prisma, Role } from '@prisma/client';
+import { ClassBookingStatus, ClassSessionStatus, Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import {
   CreateClassSessionDto,
   CreateClassTypeDto,
@@ -22,11 +23,23 @@ export interface Actor {
 const SESSION_INCLUDE = {
   classType: { select: { id: true, name: true, durationMin: true } },
   instructor: { select: { id: true, fullName: true } },
+  _count: {
+    select: { bookings: { where: { status: ClassBookingStatus.CONFIRMED } } },
+  },
 } satisfies Prisma.ClassSessionInclude;
+
+const BOOKING_INCLUDE = {
+  session: { include: SESSION_INCLUDE },
+} satisfies Prisma.ClassBookingInclude;
+
+const MAX_BOOKING_RETRIES = 3;
 
 @Injectable()
 export class ClassesService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private subscriptions: SubscriptionsService,
+  ) {}
 
   // ---------- Class types ----------
 
@@ -180,6 +193,17 @@ export class ClassesService {
     this.validateRange(startsAt, endsAt);
     await this.assertNoOverlap(instructorId, startsAt, endsAt, id);
 
+    if (dto.capacity !== undefined) {
+      const booked = await this.prisma.classBooking.count({
+        where: { sessionId: id, status: ClassBookingStatus.CONFIRMED },
+      });
+      if (dto.capacity < booked) {
+        throw new BadRequestException(
+          `Capacity cannot be lower than the ${booked} existing booking(s)`,
+        );
+      }
+    }
+
     return this.prisma.classSession.update({
       where: { id },
       data: {
@@ -209,9 +233,137 @@ export class ClassesService {
   async deleteSession(actor: Actor, id: number) {
     const existing = await this.findSession(id);
     this.assertCanManage(actor, existing.instructorId);
-    // SCRUM-25: once bookings exist, deletion must be blocked (cancel instead)
+    const bookingCount = await this.prisma.classBooking.count({ where: { sessionId: id } });
+    if (bookingCount > 0) {
+      throw new ConflictException(
+        'Cannot delete a session that has bookings. Cancel it instead',
+      );
+    }
     await this.prisma.classSession.delete({ where: { id } });
     return { deleted: true };
+  }
+
+  // ---------- Bookings (SCRUM-25) ----------
+
+  /**
+   * Books a spot for a member in a scheduled future session.
+   * Rules: active subscription with classes included, session capacity limit,
+   * no duplicate booking, and no overlapping confirmed bookings for the same member.
+   * Concurrency: Serializable transaction with retry on P2034 + partial unique index.
+   */
+  async bookSession(userId: number, sessionId: number) {
+    const activeSub = await this.subscriptions.getActiveSubscription(userId);
+    if (!activeSub) {
+      throw new ForbiddenException('An active subscription is required to book a class');
+    }
+    if (!activeSub.plan.includesClasses) {
+      throw new ForbiddenException(
+        'Your current subscription plan does not include group classes',
+      );
+    }
+
+    for (let attempt = 0; attempt < MAX_BOOKING_RETRIES; attempt++) {
+      try {
+        return await this.prisma.$transaction(
+          async (tx) => {
+            const session = await tx.classSession.findUnique({ where: { id: sessionId } });
+            if (!session) throw new NotFoundException('Class session not found');
+            if (session.status !== ClassSessionStatus.SCHEDULED) {
+              throw new BadRequestException('This class session has been canceled');
+            }
+            if (session.startsAt.getTime() <= Date.now()) {
+              throw new BadRequestException('This class session has already started');
+            }
+
+            const alreadyBooked = await tx.classBooking.findFirst({
+              where: { sessionId, userId, status: ClassBookingStatus.CONFIRMED },
+            });
+            if (alreadyBooked) {
+              throw new ConflictException('You are already booked for this session');
+            }
+
+            const overlap = await tx.classBooking.findFirst({
+              where: {
+                userId,
+                status: ClassBookingStatus.CONFIRMED,
+                session: {
+                  status: ClassSessionStatus.SCHEDULED,
+                  startsAt: { lt: session.endsAt },
+                  endsAt: { gt: session.startsAt },
+                },
+              },
+              include: { session: { include: { classType: { select: { name: true } } } } },
+            });
+            if (overlap) {
+              throw new ConflictException(
+                `This session overlaps with your booking for ${overlap.session.classType.name}`,
+              );
+            }
+
+            const confirmedCount = await tx.classBooking.count({
+              where: { sessionId, status: ClassBookingStatus.CONFIRMED },
+            });
+            if (confirmedCount >= session.capacity) {
+              throw new ConflictException('This class session is full');
+            }
+
+            return tx.classBooking.create({
+              data: { sessionId, userId, status: ClassBookingStatus.CONFIRMED },
+              include: BOOKING_INCLUDE,
+            });
+          },
+          { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+        );
+      } catch (e) {
+        if (e instanceof Prisma.PrismaClientKnownRequestError) {
+          if (e.code === 'P2034' && attempt < MAX_BOOKING_RETRIES - 1) {
+            continue;
+          }
+          if (e.code === 'P2034') {
+            throw new ConflictException(
+              'Could not complete booking due to concurrent requests. Please try again',
+            );
+          }
+          if (e.code === 'P2002') {
+            throw new ConflictException('You are already booked for this session');
+          }
+        }
+        throw e;
+      }
+    }
+
+    throw new ConflictException('Please try again');
+  }
+
+  listMyBookings(userId: number, upcomingOnly?: boolean) {
+    return this.prisma.classBooking.findMany({
+      where: {
+        userId,
+        ...(upcomingOnly
+          ? {
+              status: ClassBookingStatus.CONFIRMED,
+              session: {
+                status: ClassSessionStatus.SCHEDULED,
+                endsAt: { gt: new Date() },
+              },
+            }
+          : {}),
+      },
+      include: BOOKING_INCLUDE,
+      orderBy: upcomingOnly ? { session: { startsAt: 'asc' } } : { createdAt: 'desc' },
+    });
+  }
+
+  async listSessionBookings(actor: Actor, sessionId: number) {
+    const session = await this.findSession(sessionId);
+    this.assertCanManage(actor, session.instructorId);
+    return this.prisma.classBooking.findMany({
+      where: { sessionId, status: ClassBookingStatus.CONFIRMED },
+      include: {
+        user: { select: { id: true, fullName: true, email: true } },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
   }
 
   // ---------- helpers ----------

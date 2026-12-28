@@ -36,6 +36,7 @@ model User {
   lockerAuditActed   LockerAuditLog[]    @relation("AuditActor")
   lockerAuditTarget  LockerAuditLog[]    @relation("AuditTarget")
   classSessions      ClassSession[]
+  classBookings      ClassBooking[]
 }
 
 enum SubscriptionStatus {
@@ -225,8 +226,31 @@ model ClassSession {
   status       ClassSessionStatus @default(SCHEDULED)
   createdAt    DateTime           @default(now())
   updatedAt    DateTime           @updatedAt
+  bookings     ClassBooking[]
 
   @@index([startsAt])
   @@index([instructorId, startsAt])
   @@index([classTypeId])
+}
+
+enum ClassBookingStatus {
+  CONFIRMED
+  CANCELED
+}
+
+// A member holds a spot while status = CONFIRMED.
+// DB also has a partial unique index (see migration 20261228203000_class_bookings):
+// at most one CONFIRMED booking per (sessionId, userId).
+model ClassBooking {
+  id         Int                @id @default(autoincrement())
+  sessionId  Int
+  session    ClassSession       @relation(fields: [sessionId], references: [id])
+  userId     Int
+  user       User               @relation(fields: [userId], references: [id])
+  status     ClassBookingStatus @default(CONFIRMED)
+  createdAt  DateTime           @default(now())
+  canceledAt DateTime?
+
+  @@index([sessionId, status])
+  @@index([userId, status])
 }

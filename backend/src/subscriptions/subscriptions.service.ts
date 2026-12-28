@@ -375,15 +375,19 @@ export class SubscriptionsService {
 
   // Used by check-in, lockers and classes
   async hasActiveSubscription(userId: number): Promise<boolean> {
+    return (await this.getActiveSubscription(userId)) !== null;
+  }
+
+  async getActiveSubscription(userId: number) {
     const now = new Date();
-    const count = await this.prisma.subscription.count({
+    return this.prisma.subscription.findFirst({
       where: {
         userId,
         status: SubscriptionStatus.ACTIVE,
         startsAt: { lte: now },
         endsAt: { gt: now },
       },
+      include: { plan: true },
     });
-    return count > 0;
   }
 }

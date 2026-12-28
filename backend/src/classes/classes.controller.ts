@@ -110,4 +110,27 @@ export class ClassesController {
   deleteSession(@Req() req: any, @Param('id', ParseIntPipe) id: number) {
     return this.classes.deleteSession(req.user, id);
   }
+
+  // ---------- Bookings (SCRUM-25) ----------
+
+  @Auth(Role.MEMBER)
+  @Get('bookings/mine')
+  myBookings(
+    @Req() req: any,
+    @Query('upcoming', new ParseBoolPipe({ optional: true })) upcoming?: boolean,
+  ) {
+    return this.classes.listMyBookings(req.user.userId, upcoming);
+  }
+
+  @Auth(Role.MEMBER)
+  @Post('sessions/:id/book')
+  bookSession(@Req() req: any, @Param('id', ParseIntPipe) id: number) {
+    return this.classes.bookSession(req.user.userId, id);
+  }
+
+  @Auth(Role.INSTRUCTOR, Role.MANAGER, Role.ADMIN)
+  @Get('sessions/:id/bookings')
+  sessionBookings(@Req() req: any, @Param('id', ParseIntPipe) id: number) {
+    return this.classes.listSessionBookings(req.user, id);
+  }
 }
