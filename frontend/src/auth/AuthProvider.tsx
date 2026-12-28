@@ -42,13 +42,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await finishAuth(access_token);
   }
 
+  async function refreshUser() {
+    if (!localStorage.getItem('token')) return;
+    setUser(await api<AuthUser>('/auth/me'));
+  }
+
   function logout() {
     localStorage.removeItem('token');
     setUser(null);
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, register, refreshUser, logout }}>
       {children}
     </AuthContext.Provider>
   );

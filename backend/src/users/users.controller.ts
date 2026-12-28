@@ -2,23 +2,42 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Get,
   Param,
   ParseIntPipe,
   Patch,
   Req,
 } from '@nestjs/common';
-import { IsEnum } from 'class-validator';
 import { Role } from '@prisma/client';
 import { Auth } from '../auth/roles.decorator';
+import { ChangePasswordDto, SetRoleDto, UpdateProfileDto } from './dto/user.dto';
 import { UsersService } from './users.service';
-
-class SetRoleDto {
-  @IsEnum(Role) role: Role;
-}
 
 @Controller('users')
 export class UsersController {
   constructor(private users: UsersService) {}
+
+  @Auth()
+  @Get('me')
+  getMe(@Req() req: any) {
+    return this.users.findProfileById(req.user.userId);
+  }
+
+  @Auth()
+  @Patch('me')
+  updateMe(@Req() req: any, @Body() dto: UpdateProfileDto) {
+    return this.users.updateProfile(req.user.userId, dto);
+  }
+
+  @Auth()
+  @Patch('me/password')
+  changePassword(@Req() req: any, @Body() dto: ChangePasswordDto) {
+    return this.users.changePassword(
+      req.user.userId,
+      dto.currentPassword,
+      dto.newPassword,
+    );
+  }
 
   @Auth(Role.ADMIN)
   @Patch(':id/role')

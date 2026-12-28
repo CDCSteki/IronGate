@@ -21,13 +21,13 @@ export interface Visit {
 
 export interface ScanResult {
   action: ScanAction;
-  member: { id: number; fullName: string; email: string };
+  member: { id: number; fullName: string; email: string; avatarUrl?: string | null };
   visit: Visit;
   override?: boolean;
 }
 
 export interface OpenVisit extends Visit {
-  user: { id: number; fullName: string; email: string };
+  user: { id: number; fullName: string; email: string; avatarUrl?: string | null };
 }
 
 export const getQrToken = () => api<QrToken>('/checkin/qr-token');

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Alert } from '../components/Alert';
+import { Avatar } from '../components/Avatar';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { getInstructorDashboard } from '../lib/dashboards';
@@ -65,11 +66,16 @@ export default function InstructorDashboardPage() {
     <div className="flex flex-col gap-6">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold">Welcome back, {instructor.fullName}</h1>
-          <p className="mt-1 text-sm text-muted">
-            Your teaching schedule, class fill rates, and attendance stats for the last {days} days.
-          </p>
+        <div className="flex items-center gap-3.5">
+          <Link to="/profile" title="Edit profile photo">
+            <Avatar name={instructor.fullName} avatarUrl={instructor.avatarUrl} size="lg" />
+          </Link>
+          <div>
+            <h1 className="text-2xl font-bold">Welcome back, {instructor.fullName}</h1>
+            <p className="mt-1 text-sm text-muted">
+              Your teaching schedule, class fill rates, and attendance stats for the last {days} days.
+            </p>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

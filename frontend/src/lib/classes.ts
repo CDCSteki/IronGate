@@ -20,6 +20,7 @@ export interface ClassTypeInput {
 export interface InstructorOption {
   id: number;
   fullName: string;
+  avatarUrl?: string | null;
 }
 
 export interface ClassSession {
@@ -40,6 +41,7 @@ export interface ClassSession {
   instructor: {
     id: number;
     fullName: string;
+    avatarUrl?: string | null;
   };
   _count?: {
     bookings: number;
@@ -81,6 +83,7 @@ export interface SessionParticipant {
     id: number;
     fullName: string;
     email: string;
+    avatarUrl?: string | null;
   };
 }
 

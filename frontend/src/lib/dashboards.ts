@@ -34,6 +34,7 @@ export interface MemberDashboardData {
     id: number;
     fullName: string;
     email: string;
+    avatarUrl?: string | null;
     createdAt: string;
   };
   subscription: {
@@ -84,6 +85,7 @@ export interface MemberDashboardData {
       instructor: {
         id: number;
         fullName: string;
+        avatarUrl?: string | null;
       };
     };
   }[];
@@ -115,6 +117,7 @@ export interface HelpdeskDashboardData {
       id: number;
       fullName: string;
       email: string;
+      avatarUrl?: string | null;
     };
     locker: GridLocker | null;
   }[];
@@ -127,6 +130,7 @@ export interface MemberSearchResult {
   id: number;
   fullName: string;
   email: string;
+  avatarUrl?: string | null;
   createdAt: string;
   subscription: {
     status: SubscriptionStatus;
@@ -246,6 +250,7 @@ export interface AdminUserItem {
   id: number;
   email: string;
   fullName: string;
+  avatarUrl?: string | null;
   role: Role;
   createdAt: string;
   subscriptionsCount: number;
@@ -352,6 +357,7 @@ export interface InstructorDashboardData {
     id: number;
     fullName: string;
     email: string;
+    avatarUrl?: string | null;
     createdAt: string;
   };
   periodDays: number;

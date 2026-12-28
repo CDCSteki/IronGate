@@ -35,7 +35,7 @@ export class CheckinService {
     const userId = this.qr.verify(token);
     const member = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, fullName: true, email: true, role: true },
+      select: { id: true, fullName: true, email: true, role: true, avatarUrl: true },
     });
     if (!member || member.role !== 'MEMBER') {
       throw new ForbiddenException('This QR code does not belong to a member');
@@ -64,7 +64,7 @@ export class CheckinService {
 
     const member = await this.prisma.user.findUnique({
       where: { email: email.trim().toLowerCase() },
-      select: { id: true, fullName: true, email: true, role: true },
+      select: { id: true, fullName: true, email: true, role: true, avatarUrl: true },
     });
     if (!member) {
       throw new NotFoundException('No user found with that email');
@@ -117,14 +117,14 @@ export class CheckinService {
   listOpenVisits() {
     return this.prisma.visit.findMany({
       where: { checkOutAt: null },
-      include: { user: { select: { id: true, fullName: true, email: true } } },
+      include: { user: { select: { id: true, fullName: true, email: true, avatarUrl: true } } },
       orderBy: { checkInAt: 'desc' },
     });
   }
 
   listRecentVisits(limit = 25) {
     return this.prisma.visit.findMany({
-      include: { user: { select: { id: true, fullName: true, email: true } } },
+      include: { user: { select: { id: true, fullName: true, email: true, avatarUrl: true } } },
       orderBy: { checkInAt: 'desc' },
       take: limit,
     });
@@ -148,7 +148,7 @@ export class CheckinService {
   }
 
   private async checkOut(
-    member: { id: number; fullName: string; email: string },
+    member: { id: number; fullName: string; email: string; avatarUrl: string | null },
     visitId: number,
     staffId: number,
   ) {
@@ -165,7 +165,10 @@ export class CheckinService {
     return { action: 'CHECK_OUT' as ScanAction, member, visit };
   }
 
-  private async scan2(userId: number, member: { id: number; fullName: string; email: string }) {
+  private async scan2(
+    userId: number,
+    member: { id: number; fullName: string; email: string; avatarUrl: string | null },
+  ) {
     // The open visit vanished (closed concurrently): treat as already checked out.
     const last = await this.prisma.visit.findFirstOrThrow({
       where: { userId },
@@ -174,7 +177,10 @@ export class CheckinService {
     return { action: 'CHECK_OUT' as ScanAction, member, visit: last };
   }
 
-  private async checkIn(member: { id: number; fullName: string; email: string }, staffId: number) {
+  private async checkIn(
+    member: { id: number; fullName: string; email: string; avatarUrl: string | null },
+    staffId: number,
+  ) {
     if (!(await this.subscriptions.hasActiveSubscription(member.id))) {
       throw new ForbiddenException(`${member.fullName} has no active subscription`);
     }

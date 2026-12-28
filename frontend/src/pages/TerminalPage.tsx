@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Html5Qrcode } from 'html5-qrcode';
 import { Alert } from '../components/Alert';
+import { Avatar } from '../components/Avatar';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -55,7 +56,18 @@ export default function TerminalPage() {
 
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   useAutoDismiss(feedback, () => setFeedback(null), 6000);
+  const [scanPopup, setScanPopup] = useState<ScanResult | null>(null);
+  useAutoDismiss(scanPopup, () => setScanPopup(null), 5000);
   const [confirmAutoCheckout, setConfirmAutoCheckout] = useState(false);
+
+  useEffect(() => {
+    if (!scanPopup) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setScanPopup(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [scanPopup]);
 
   const openVisits = useQuery({
     queryKey: ['checkin', 'open'],
@@ -81,6 +93,7 @@ export default function TerminalPage() {
     },
     onSuccess: (result) => {
       setFeedback({ kind: 'scan', result });
+      setScanPopup(result);
       setManualToken('');
       refreshVisitLists();
     },
@@ -96,6 +109,7 @@ export default function TerminalPage() {
     mutationFn: manualOverride,
     onSuccess: (result) => {
       setFeedback({ kind: 'scan', result });
+      setScanPopup(result);
       setOverrideEmail('');
       setOverrideReason('');
       setOverrideAction('AUTO');
@@ -278,33 +292,40 @@ export default function TerminalPage() {
               role="status"
               className="flex items-start justify-between gap-3 rounded-2xl bg-brand-soft px-4 py-4 text-brand-dark ring-1 ring-brand/25"
             >
-              <div className="flex flex-col gap-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-full bg-brand px-2.5 py-0.5 text-xs font-bold text-white">
-                    {feedback.result.action === 'CHECK_IN' ? 'CHECKED IN' : 'CHECKED OUT'}
-                  </span>
-                  {feedback.result.override && (
-                    <span className="rounded-full bg-honey/35 px-2.5 py-0.5 text-xs font-semibold text-ink">
-                      Manual override
+              <div className="flex items-center gap-3.5">
+                <Avatar
+                  name={feedback.result.member.fullName}
+                  avatarUrl={feedback.result.member.avatarUrl}
+                  size="lg"
+                />
+                <div className="flex flex-col gap-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-full bg-brand px-2.5 py-0.5 text-xs font-bold text-white">
+                      {feedback.result.action === 'CHECK_IN' ? 'CHECKED IN' : 'CHECKED OUT'}
                     </span>
+                    {feedback.result.override && (
+                      <span className="rounded-full bg-honey/35 px-2.5 py-0.5 text-xs font-semibold text-ink">
+                        Manual override
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-base font-bold text-ink">{feedback.result.member.fullName}</p>
+                  <p className="text-xs text-muted">
+                    {feedback.result.member.email} ·{' '}
+                    {feedback.result.action === 'CHECK_IN'
+                      ? `Entered at ${formatTime(feedback.result.visit.checkInAt)}`
+                      : `In ${formatTime(feedback.result.visit.checkInAt)} → Out ${
+                          feedback.result.visit.checkOutAt
+                            ? formatTime(feedback.result.visit.checkOutAt)
+                            : 'now'
+                        }`}
+                  </p>
+                  {feedback.result.visit.overrideReason && (
+                    <p className="text-xs text-ink">
+                      <span className="font-semibold">Reason:</span> {feedback.result.visit.overrideReason}
+                    </p>
                   )}
                 </div>
-                <p className="text-base font-bold text-ink">{feedback.result.member.fullName}</p>
-                <p className="text-xs text-muted">
-                  {feedback.result.member.email} ·{' '}
-                  {feedback.result.action === 'CHECK_IN'
-                    ? `Entered at ${formatTime(feedback.result.visit.checkInAt)}`
-                    : `In ${formatTime(feedback.result.visit.checkInAt)} → Out ${
-                        feedback.result.visit.checkOutAt
-                          ? formatTime(feedback.result.visit.checkOutAt)
-                          : 'now'
-                      }`}
-                </p>
-                {feedback.result.visit.overrideReason && (
-                  <p className="text-xs text-ink">
-                    <span className="font-semibold">Reason:</span> {feedback.result.visit.overrideReason}
-                  </p>
-                )}
               </div>
               <Button variant="ghost" onClick={() => setFeedback(null)} className="shrink-0 px-2.5 py-1 text-xs">
                 Dismiss
@@ -463,21 +484,28 @@ export default function TerminalPage() {
                 key={visit.id}
                 className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
               >
-                <div className="flex flex-col gap-0.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold text-ink">{visit.user.fullName}</span>
+                <div className="flex items-center gap-3">
+                  <Avatar
+                    name={visit.user.fullName}
+                    avatarUrl={visit.user.avatarUrl}
+                    size="md"
+                  />
+                  <div className="flex flex-col gap-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-ink">{visit.user.fullName}</span>
+                      {visit.overrideReason && (
+                        <span className="rounded-full bg-honey/35 px-2 py-0.5 text-xs font-medium text-ink">
+                          Override
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-muted">
+                      {visit.user.email} · Checked in at {formatTime(visit.checkInAt)}
+                    </p>
                     {visit.overrideReason && (
-                      <span className="rounded-full bg-honey/35 px-2 py-0.5 text-xs font-medium text-ink">
-                        Override
-                      </span>
+                      <p className="text-xs text-muted">Reason: {visit.overrideReason}</p>
                     )}
                   </div>
-                  <p className="text-xs text-muted">
-                    {visit.user.email} · Checked in at {formatTime(visit.checkInAt)}
-                  </p>
-                  {visit.overrideReason && (
-                    <p className="text-xs text-muted">Reason: {visit.overrideReason}</p>
-                  )}
                 </div>
                 <Button variant="soft" onClick={() => prepareManualCheckOut(visit.user.email)}>
                   Manual check-out
@@ -512,41 +540,106 @@ export default function TerminalPage() {
                 key={visit.id}
                 className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
               >
-                <div className="flex flex-col gap-0.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold text-ink">{visit.user.fullName}</span>
-                    {!visit.checkOutAt ? (
-                      <span className="rounded-full bg-brand-soft px-2 py-0.5 text-xs font-semibold text-brand-dark">
-                        Inside
-                      </span>
-                    ) : visit.autoCheckedOut ? (
-                      <span className="rounded-full bg-mist px-2 py-0.5 text-xs font-medium text-muted ring-1 ring-line">
-                        Auto check-out
-                      </span>
-                    ) : (
-                      <span className="rounded-full bg-mist px-2 py-0.5 text-xs font-medium text-muted ring-1 ring-line">
-                        Checked out
-                      </span>
-                    )}
+                <div className="flex items-center gap-3">
+                  <Avatar
+                    name={visit.user.fullName}
+                    avatarUrl={visit.user.avatarUrl}
+                    size="sm"
+                  />
+                  <div className="flex flex-col gap-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-ink">{visit.user.fullName}</span>
+                      {!visit.checkOutAt ? (
+                        <span className="rounded-full bg-brand-soft px-2 py-0.5 text-xs font-semibold text-brand-dark">
+                          Inside
+                        </span>
+                      ) : visit.autoCheckedOut ? (
+                        <span className="rounded-full bg-mist px-2 py-0.5 text-xs font-medium text-muted ring-1 ring-line">
+                          Auto check-out
+                        </span>
+                      ) : (
+                        <span className="rounded-full bg-mist px-2 py-0.5 text-xs font-medium text-muted ring-1 ring-line">
+                          Checked out
+                        </span>
+                      )}
+                      {visit.overrideReason && (
+                        <span className="rounded-full bg-honey/35 px-2 py-0.5 text-xs font-medium text-ink">
+                          Override
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-muted">
+                      {visit.user.email} · In {formatDateTime(visit.checkInAt)}
+                      {visit.checkOutAt ? ` → Out ${formatDateTime(visit.checkOutAt)}` : ''}
+                    </p>
                     {visit.overrideReason && (
-                      <span className="rounded-full bg-honey/35 px-2 py-0.5 text-xs font-medium text-ink">
-                        Override
-                      </span>
+                      <p className="text-xs text-muted">Reason: {visit.overrideReason}</p>
                     )}
                   </div>
-                  <p className="text-xs text-muted">
-                    {visit.user.email} · In {formatDateTime(visit.checkInAt)}
-                    {visit.checkOutAt ? ` → Out ${formatDateTime(visit.checkOutAt)}` : ''}
-                  </p>
-                  {visit.overrideReason && (
-                    <p className="text-xs text-muted">Reason: {visit.overrideReason}</p>
-                  )}
                 </div>
               </li>
             ))}
           </ul>
         )}
       </Card>
+
+      {scanPopup && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Member scan verification"
+          onClick={() => setScanPopup(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-xs"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex w-full max-w-sm flex-col items-center gap-4 rounded-3xl bg-white p-7 text-center shadow-xl ring-1 ring-line"
+          >
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <span
+                className={`rounded-full px-3.5 py-1 text-xs font-bold tracking-wide text-white ${
+                  scanPopup.action === 'CHECK_IN' ? 'bg-emerald-600' : 'bg-brand'
+                }`}
+              >
+                {scanPopup.action === 'CHECK_IN' ? 'CHECKED IN' : 'CHECKED OUT'}
+              </span>
+              {scanPopup.override && (
+                <span className="rounded-full bg-honey/35 px-3 py-1 text-xs font-semibold text-ink">
+                  Manual override
+                </span>
+              )}
+            </div>
+
+            <Avatar
+              name={scanPopup.member.fullName}
+              avatarUrl={scanPopup.member.avatarUrl}
+              size="xl"
+              className="h-28 w-28 ring-4 ring-brand-soft"
+            />
+
+            <div>
+              <p className="text-xl font-bold text-ink">{scanPopup.member.fullName}</p>
+              <p className="mt-0.5 text-sm text-muted">{scanPopup.member.email}</p>
+              <p className="mt-2 text-xs font-medium text-muted">
+                {scanPopup.action === 'CHECK_IN'
+                  ? `Entered at ${formatTime(scanPopup.visit.checkInAt)}`
+                  : `In ${formatTime(scanPopup.visit.checkInAt)} → Out ${
+                      scanPopup.visit.checkOutAt ? formatTime(scanPopup.visit.checkOutAt) : 'now'
+                    }`}
+              </p>
+              {scanPopup.visit.overrideReason && (
+                <p className="mt-1.5 text-xs text-ink">
+                  <span className="font-semibold">Reason:</span> {scanPopup.visit.overrideReason}
+                </p>
+              )}
+            </div>
+
+            <Button variant="soft" onClick={() => setScanPopup(null)} className="w-full">
+              Close
+            </Button>
+          </div>
+        </div>
+      )}
 
       <ConfirmDialog
         open={confirmAutoCheckout}

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Alert } from '../components/Alert';
+import { Avatar } from '../components/Avatar';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { Field } from '../components/Field';
@@ -188,8 +189,17 @@ export default function HelpdeskDashboardPage() {
                 {currentlyInGym.map((v) => (
                   <tr key={v.visitId}>
                     <td className="py-2.5 pr-4">
-                      <p className="font-semibold text-ink">{v.member.fullName}</p>
-                      <p className="text-xs text-muted">{v.member.email}</p>
+                      <div className="flex items-center gap-2.5">
+                        <Avatar
+                          name={v.member.fullName}
+                          avatarUrl={v.member.avatarUrl}
+                          size="sm"
+                        />
+                        <div>
+                          <p className="font-semibold text-ink">{v.member.fullName}</p>
+                          <p className="text-xs text-muted">{v.member.email}</p>
+                        </div>
+                      </div>
                     </td>
                     <td className="py-2.5 pr-4 whitespace-nowrap text-muted">
                       {formatDateTime(v.checkInAt)}
@@ -258,8 +268,13 @@ export default function HelpdeskDashboardPage() {
                 {(membersQuery.data ?? []).map((m) => (
                   <tr key={m.id}>
                     <td className="py-2.5 pr-4">
-                      <p className="font-semibold text-ink">{m.fullName}</p>
-                      <p className="text-xs text-muted">{m.email}</p>
+                      <div className="flex items-center gap-2.5">
+                        <Avatar name={m.fullName} avatarUrl={m.avatarUrl} size="sm" />
+                        <div>
+                          <p className="font-semibold text-ink">{m.fullName}</p>
+                          <p className="text-xs text-muted">{m.email}</p>
+                        </div>
+                      </div>
                     </td>
                     <td className="py-2.5 pr-4 whitespace-nowrap">
                       {m.isInside ? (

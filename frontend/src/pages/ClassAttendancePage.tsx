@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../auth/useAuth';
 import { Alert } from '../components/Alert';
+import { Avatar } from '../components/Avatar';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import {
@@ -125,9 +126,16 @@ export default function ClassAttendancePage() {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 className="text-xl font-bold">{session.data.classType.name}</h2>
-              <p className="mt-1 text-sm text-muted">
-                Instructor: {session.data.instructor.fullName}
-              </p>
+              <div className="mt-1.5 flex items-center gap-2">
+                <Avatar
+                  name={session.data.instructor.fullName}
+                  avatarUrl={session.data.instructor.avatarUrl}
+                  size="sm"
+                />
+                <p className="text-sm text-muted">
+                  Instructor: {session.data.instructor.fullName}
+                </p>
+              </div>
               <p className="mt-2 text-sm font-medium">
                 {formatSessionTime(session.data.startsAt, session.data.endsAt)}
               </p>
@@ -202,33 +210,36 @@ export default function ClassAttendancePage() {
                   key={p.id}
                   className="flex flex-wrap items-center justify-between gap-3 py-3.5 first:pt-0 last:pb-0"
                 >
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-semibold text-ink">{p.user.fullName}</p>
-                      {p.promotedAt && (
-                        <span className="rounded-full bg-brand-soft px-2 py-0.5 text-xs font-semibold text-brand-dark">
-                          Promoted
-                        </span>
-                      )}
-                      {p.attended === true && (
-                        <span className="rounded-full bg-brand px-2 py-0.5 text-xs font-semibold text-white">
-                          Present
-                        </span>
-                      )}
-                      {p.attended === false && (
-                        <span className="rounded-full bg-danger-soft px-2 py-0.5 text-xs font-semibold text-danger">
-                          Absent
-                        </span>
-                      )}
-                      {p.attended === null && (
-                        <span className="rounded-full bg-line px-2 py-0.5 text-xs font-semibold text-muted">
-                          Unmarked
-                        </span>
-                      )}
+                  <div className="flex items-center gap-3">
+                    <Avatar name={p.user.fullName} avatarUrl={p.user.avatarUrl} size="md" />
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="font-semibold text-ink">{p.user.fullName}</p>
+                        {p.promotedAt && (
+                          <span className="rounded-full bg-brand-soft px-2 py-0.5 text-xs font-semibold text-brand-dark">
+                            Promoted
+                          </span>
+                        )}
+                        {p.attended === true && (
+                          <span className="rounded-full bg-brand px-2 py-0.5 text-xs font-semibold text-white">
+                            Present
+                          </span>
+                        )}
+                        {p.attended === false && (
+                          <span className="rounded-full bg-danger-soft px-2 py-0.5 text-xs font-semibold text-danger">
+                            Absent
+                          </span>
+                        )}
+                        {p.attended === null && (
+                          <span className="rounded-full bg-line px-2 py-0.5 text-xs font-semibold text-muted">
+                            Unmarked
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-0.5 text-xs text-muted">
+                        {p.user.email} · Booked {formatDateTime(p.createdAt)}
+                      </p>
                     </div>
-                    <p className="mt-0.5 text-xs text-muted">
-                      {p.user.email} · Booked {formatDateTime(p.createdAt)}
-                    </p>
                   </div>
 
                   {isAssignedInstructor && (
@@ -280,6 +291,7 @@ export default function ClassAttendancePage() {
                   <span className="flex h-7 w-7 items-center justify-center rounded-full bg-honey/30 text-xs font-bold text-ink">
                     #{w.position}
                   </span>
+                  <Avatar name={w.user.fullName} avatarUrl={w.user.avatarUrl} size="sm" />
                   <div>
                     <p className="font-semibold text-ink">{w.user.fullName}</p>
                     <p className="text-xs text-muted">{w.user.email}</p>

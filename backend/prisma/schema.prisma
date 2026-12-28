@@ -26,6 +26,7 @@ model User {
   id                 Int                 @id @default(autoincrement())
   email              String              @unique
   fullName           String
+  avatarUrl          String?
   passwordHash       String
   role               Role                @default(MEMBER)
   createdAt          DateTime            @default(now())

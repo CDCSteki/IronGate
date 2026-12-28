@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../auth/useAuth';
 import { Alert } from '../components/Alert';
+import { Avatar } from '../components/Avatar';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -434,9 +435,14 @@ export default function ClassesManagePage() {
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <h3 className="text-lg font-bold">{s.classType.name}</h3>
-                      <p className="mt-0.5 text-sm text-muted">
-                        Instructor: {s.instructor.fullName}
-                      </p>
+                      <div className="mt-1.5 flex items-center gap-2">
+                        <Avatar
+                          name={s.instructor.fullName}
+                          avatarUrl={s.instructor.avatarUrl}
+                          size="sm"
+                        />
+                        <p className="text-sm text-muted">{s.instructor.fullName}</p>
+                      </div>
                     </div>
                     <Chip tone={isCanceled ? 'danger' : isPast ? 'muted' : 'brand'}>
                       {isCanceled ? 'Canceled' : isPast ? 'Past' : 'Scheduled'}

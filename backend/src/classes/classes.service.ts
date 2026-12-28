@@ -24,7 +24,7 @@ export interface Actor {
 
 const SESSION_INCLUDE = {
   classType: { select: { id: true, name: true, durationMin: true } },
-  instructor: { select: { id: true, fullName: true } },
+  instructor: { select: { id: true, fullName: true, avatarUrl: true } },
   _count: {
     select: { bookings: { where: { status: ClassBookingStatus.CONFIRMED } } },
   },
@@ -91,7 +91,7 @@ export class ClassesService {
   listInstructors() {
     return this.prisma.user.findMany({
       where: { role: Role.INSTRUCTOR },
-      select: { id: true, fullName: true },
+      select: { id: true, fullName: true, avatarUrl: true },
       orderBy: { fullName: 'asc' },
     });
   }
@@ -502,7 +502,7 @@ export class ClassesService {
     return this.prisma.classBooking.findMany({
       where: { sessionId, status: ClassBookingStatus.CONFIRMED },
       include: {
-        user: { select: { id: true, fullName: true, email: true } },
+        user: { select: { id: true, fullName: true, email: true, avatarUrl: true } },
       },
       orderBy: { createdAt: 'asc' },
     });
@@ -514,7 +514,7 @@ export class ClassesService {
     const entries = await this.prisma.classBooking.findMany({
       where: { sessionId, status: ClassBookingStatus.WAITLISTED },
       include: {
-        user: { select: { id: true, fullName: true, email: true } },
+        user: { select: { id: true, fullName: true, email: true, avatarUrl: true } },
       },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
@@ -551,7 +551,7 @@ export class ClassesService {
       where: { id: bookingId },
       data: { attended, attendanceMarkedAt: new Date() },
       include: {
-        user: { select: { id: true, fullName: true, email: true } },
+        user: { select: { id: true, fullName: true, email: true, avatarUrl: true } },
       },
     });
   }

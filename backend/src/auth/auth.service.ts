@@ -29,6 +29,18 @@ export class AuthService {
     return this.sign(user);
   }
 
+  async getMe(userId: number, tokenRole: string) {
+    const profile = await this.users.findProfileById(userId);
+    return {
+      userId: profile.id,
+      email: profile.email,
+      fullName: profile.fullName,
+      role: tokenRole,
+      avatarUrl: profile.avatarUrl,
+      createdAt: profile.createdAt,
+    };
+  }
+
   private sign(user: { id: number; email: string; role: string }) {
     const payload = { sub: user.id, email: user.email, role: user.role };
     return { access_token: this.jwt.sign(payload) };

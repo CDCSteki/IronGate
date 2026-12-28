@@ -24,7 +24,7 @@ export class DashboardsService {
       await Promise.all([
         this.prisma.user.findUnique({
           where: { id: userId },
-          select: { id: true, fullName: true, email: true, createdAt: true },
+          select: { id: true, fullName: true, email: true, avatarUrl: true, createdAt: true },
         }),
         this.prisma.subscription.findMany({
           where: { userId },
@@ -68,7 +68,7 @@ export class DashboardsService {
             session: {
               include: {
                 classType: { select: { id: true, name: true, durationMin: true } },
-                instructor: { select: { id: true, fullName: true } },
+                instructor: { select: { id: true, fullName: true, avatarUrl: true } },
               },
             },
           },
@@ -214,6 +214,7 @@ export class DashboardsService {
               id: true,
               fullName: true,
               email: true,
+              avatarUrl: true,
               lockerReservations: {
                 where: { releasedAt: null },
                 include: { locker: { select: { id: true, code: true, status: true } } },
@@ -275,6 +276,7 @@ export class DashboardsService {
         id: v.user.id,
         fullName: v.user.fullName,
         email: v.user.email,
+        avatarUrl: v.user.avatarUrl,
       },
       locker: v.user.lockerReservations[0]?.locker ?? null,
     }));
@@ -307,6 +309,7 @@ export class DashboardsService {
         id: true,
         fullName: true,
         email: true,
+        avatarUrl: true,
         createdAt: true,
         subscriptions: {
           include: {
@@ -363,6 +366,7 @@ export class DashboardsService {
         id: m.id,
         fullName: m.fullName,
         email: m.email,
+        avatarUrl: m.avatarUrl,
         createdAt: m.createdAt,
         subscription: sub
           ? {
@@ -745,6 +749,7 @@ export class DashboardsService {
             id: true,
             email: true,
             fullName: true,
+            avatarUrl: true,
             role: true,
             createdAt: true,
             _count: { select: { subscriptions: true, visits: true } },
@@ -852,6 +857,7 @@ export class DashboardsService {
         id: u.id,
         email: u.email,
         fullName: u.fullName,
+        avatarUrl: u.avatarUrl,
         role: u.role,
         createdAt: u.createdAt,
         subscriptionsCount: u._count.subscriptions,
@@ -879,7 +885,7 @@ export class DashboardsService {
     ] = await Promise.all([
       this.prisma.user.findUnique({
         where: { id: instructorId },
-        select: { id: true, fullName: true, email: true, createdAt: true },
+        select: { id: true, fullName: true, email: true, avatarUrl: true, createdAt: true },
       }),
       this.prisma.classSession.findMany({
         where: {

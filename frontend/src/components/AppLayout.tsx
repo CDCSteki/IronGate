@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth';
 import type { Role } from '../auth/auth-context';
+import { Avatar } from './Avatar';
 import { Button } from './Button';
 import { Logo } from './Logo';
 
@@ -80,9 +81,20 @@ export function AppLayout() {
 
           {/* Desktop user controls */}
           <div className="hidden items-center gap-2 sm:flex">
-            <span className="rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold text-brand-dark">
-              {ROLE_LABEL[user.role]}
-            </span>
+            <NavLink
+              to="/profile"
+              title="Open profile"
+              className={({ isActive }) =>
+                `inline-flex items-center gap-2 rounded-full py-1 pl-1 pr-3 text-xs font-semibold transition-colors ${
+                  isActive
+                    ? 'bg-brand text-white'
+                    : 'bg-brand-soft text-brand-dark hover:brightness-95'
+                }`
+              }
+            >
+              <Avatar name={user.fullName || user.email} avatarUrl={user.avatarUrl} size="xs" />
+              <span>{ROLE_LABEL[user.role]}</span>
+            </NavLink>
             <Button variant="ghost" onClick={logout}>
               Log out
             </Button>
@@ -135,13 +147,25 @@ export function AppLayout() {
               ))}
             </nav>
 
-            <div className="mt-3 flex items-center justify-between border-t border-line pt-3">
-              <div className="min-w-0">
-                <span className="inline-block rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold text-brand-dark">
-                  {ROLE_LABEL[user.role]}
-                </span>
-                <p className="mt-1 truncate text-xs text-muted">{user.email}</p>
-              </div>
+            <div className="mt-3 flex items-center justify-between gap-3 border-t border-line pt-3">
+              <NavLink
+                to="/profile"
+                onClick={() => setMenuOpen(false)}
+                className="flex min-w-0 items-center gap-3 rounded-xl p-1 transition-colors hover:bg-mist"
+              >
+                <Avatar name={user.fullName || user.email} avatarUrl={user.avatarUrl} size="md" />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <p className="truncate text-sm font-semibold text-ink">
+                      {user.fullName || 'Profile'}
+                    </p>
+                    <span className="inline-block shrink-0 rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand-dark">
+                      {ROLE_LABEL[user.role]}
+                    </span>
+                  </div>
+                  <p className="truncate text-xs text-muted">{user.email}</p>
+                </div>
+              </NavLink>
               <Button
                 variant="ghost"
                 onClick={() => {

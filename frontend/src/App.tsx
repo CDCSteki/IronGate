@@ -19,6 +19,7 @@ import ClassAttendancePage from './pages/ClassAttendancePage';
 import HelpdeskDashboardPage from './pages/HelpdeskDashboardPage';
 import InstructorDashboardPage from './pages/InstructorDashboardPage';
 import ManagerDashboardPage from './pages/ManagerDashboardPage';
+import ProfilePage from './pages/ProfilePage';
 
 export default function App() {
   return (
@@ -29,6 +30,7 @@ export default function App() {
       <Route element={<ProtectedRoute />}>
         <Route element={<AppLayout />}>
           <Route path="/" element={<HomePage />} />
+          <Route path="/profile" element={<ProfilePage />} />
           <Route path="/forbidden" element={<ForbiddenPage />} />
           <Route path="/lockers" element={<LockersPage />} />
           <Route element={<ProtectedRoute roles={['MEMBER']} />}>

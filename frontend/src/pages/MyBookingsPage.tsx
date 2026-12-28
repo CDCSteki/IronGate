@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert } from '../components/Alert';
+import { Avatar } from '../components/Avatar';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -137,9 +138,14 @@ export default function MyBookingsPage() {
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <h2 className="text-lg font-bold">{b.session.classType.name}</h2>
-                  <p className="mt-0.5 text-sm text-muted">
-                    Instructor: {b.session.instructor.fullName}
-                  </p>
+                  <div className="mt-1.5 flex items-center gap-2">
+                    <Avatar
+                      name={b.session.instructor.fullName}
+                      avatarUrl={b.session.instructor.avatarUrl}
+                      size="sm"
+                    />
+                    <p className="text-sm text-muted">{b.session.instructor.fullName}</p>
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap justify-end gap-1.5">

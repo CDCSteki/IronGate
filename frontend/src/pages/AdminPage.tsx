@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Role } from '../auth/auth-context';
 import { useAuth } from '../auth/useAuth';
 import { Alert } from '../components/Alert';
+import { Avatar } from '../components/Avatar';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { Field } from '../components/Field';
@@ -275,15 +276,20 @@ export default function AdminPage() {
                     return (
                       <tr key={u.id}>
                         <td className="py-2.5 pr-4">
-                          <p className="font-semibold text-ink">
-                            {u.fullName}{' '}
-                            {isSelf && (
-                              <span className="ml-1 rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand-dark">
-                                You
-                              </span>
-                            )}
-                          </p>
-                          <p className="text-xs text-muted">{u.email}</p>
+                          <div className="flex items-center gap-2.5">
+                            <Avatar name={u.fullName} avatarUrl={u.avatarUrl} size="sm" />
+                            <div>
+                              <p className="font-semibold text-ink">
+                                {u.fullName}{' '}
+                                {isSelf && (
+                                  <span className="ml-1 rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand-dark">
+                                    You
+                                  </span>
+                                )}
+                              </p>
+                              <p className="text-xs text-muted">{u.email}</p>
+                            </div>
+                          </div>
                         </td>
                         <td className="py-2.5 pr-4">
                           <select

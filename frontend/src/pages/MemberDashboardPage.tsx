@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert } from '../components/Alert';
+import { Avatar } from '../components/Avatar';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { formatDuration, getMemberDashboard } from '../lib/dashboards';
@@ -79,11 +80,16 @@ export default function MemberDashboardPage() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold">Welcome back, {member.fullName}</h1>
-          <p className="mt-1 text-sm text-muted">
-            Here is an overview of your membership, gym activity, locker, and upcoming classes.
-          </p>
+        <div className="flex items-center gap-3.5">
+          <Link to="/profile" title="Edit profile photo">
+            <Avatar name={member.fullName} avatarUrl={member.avatarUrl} size="lg" />
+          </Link>
+          <div>
+            <h1 className="text-2xl font-bold">Welcome back, {member.fullName}</h1>
+            <p className="mt-1 text-sm text-muted">
+              Here is an overview of your membership, gym activity, locker, and upcoming classes.
+            </p>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {currentVisit && (
@@ -325,12 +331,19 @@ export default function MemberDashboardPage() {
                 key={b.id}
                 className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
               >
-                <div>
-                  <p className="font-semibold text-ink">{b.session.classType.name}</p>
-                  <p className="text-xs text-muted">
-                    {formatDateTime(b.session.startsAt)} · {b.session.classType.durationMin} min ·{' '}
-                    Instructor: {b.session.instructor.fullName}
-                  </p>
+                <div className="flex items-center gap-3">
+                  <Avatar
+                    name={b.session.instructor.fullName}
+                    avatarUrl={b.session.instructor.avatarUrl}
+                    size="sm"
+                  />
+                  <div>
+                    <p className="font-semibold text-ink">{b.session.classType.name}</p>
+                    <p className="text-xs text-muted">
+                      {formatDateTime(b.session.startsAt)} · {b.session.classType.durationMin} min ·{' '}
+                      Instructor: {b.session.instructor.fullName}
+                    </p>
+                  </div>
                 </div>
                 <div className="flex items-center gap-2">
                   {b.promotedAt && b.status === 'CONFIRMED' && (
