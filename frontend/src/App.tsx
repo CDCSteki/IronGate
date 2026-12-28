@@ -13,6 +13,9 @@ import CheckinPage from './pages/CheckinPage';
 import TerminalPage from './pages/TerminalPage';
 import LockersPage from './pages/LockersPage';
 import ClassesManagePage from './pages/ClassesManagePage';
+import ClassesCalendarPage from './pages/ClassesCalendarPage';
+import MyBookingsPage from './pages/MyBookingsPage';
+import ClassAttendancePage from './pages/ClassAttendancePage';
 
 export default function App() {
   return (
@@ -29,9 +32,14 @@ export default function App() {
             <Route path="/subscription" element={<SubscriptionPage />} />
             <Route path="/payments" element={<PaymentsPage />} />
             <Route path="/checkin" element={<CheckinPage />} />
+            <Route path="/bookings" element={<MyBookingsPage />} />
+          </Route>
+          <Route element={<ProtectedRoute roles={['MEMBER', 'INSTRUCTOR', 'MANAGER', 'ADMIN']} />}>
+            <Route path="/classes" element={<ClassesCalendarPage />} />
           </Route>
           <Route element={<ProtectedRoute roles={['INSTRUCTOR', 'MANAGER', 'ADMIN']} />}>
             <Route path="/classes/manage" element={<ClassesManagePage />} />
+            <Route path="/classes/sessions/:id/attendance" element={<ClassAttendancePage />} />
           </Route>
           <Route element={<ProtectedRoute roles={['HELPDESK', 'ADMIN']} />}>
             <Route path="/terminal" element={<TerminalPage />} />

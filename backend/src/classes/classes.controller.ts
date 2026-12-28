@@ -17,6 +17,7 @@ import {
   CancelClassSessionDto,
   CreateClassSessionDto,
   CreateClassTypeDto,
+  MarkAttendanceDto,
   UpdateClassSessionDto,
   UpdateClassTypeDto,
 } from './dto/class.dto';
@@ -155,5 +156,16 @@ export class ClassesController {
   @Get('sessions/:id/waitlist')
   sessionWaitlist(@Req() req: any, @Param('id', ParseIntPipe) id: number) {
     return this.classes.listSessionWaitlist(req.user, id);
+  }
+
+  @Auth(Role.INSTRUCTOR, Role.MANAGER, Role.ADMIN)
+  @Patch('sessions/:sessionId/bookings/:bookingId/attendance')
+  markAttendance(
+    @Req() req: any,
+    @Param('sessionId', ParseIntPipe) sessionId: number,
+    @Param('bookingId', ParseIntPipe) bookingId: number,
+    @Body() dto: MarkAttendanceDto,
+  ) {
+    return this.classes.markAttendance(req.user, sessionId, bookingId, dto.attended);
   }
 }

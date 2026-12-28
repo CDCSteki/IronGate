@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import type { FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../auth/useAuth';
 import { Alert } from '../components/Alert';
@@ -445,9 +446,20 @@ export default function ClassesManagePage() {
                   <p className="mt-3 text-sm font-medium">
                     {formatSessionTime(s.startsAt, s.endsAt)}
                   </p>
-                  <p className="mt-1 text-sm text-muted">Capacity: {s.capacity} spots</p>
+                  <p className="mt-1 text-sm text-muted">
+                    Booked: {s._count?.bookings ?? 0} / {s.capacity} spots
+                  </p>
+                  {isCanceled && s.cancelReason && (
+                    <p className="mt-1 text-xs text-danger">Reason: {s.cancelReason}</p>
+                  )}
 
                   <div className="mt-4 flex flex-wrap gap-2">
+                    <Link
+                      to={`/classes/sessions/${s.id}/attendance`}
+                      className="inline-flex items-center justify-center rounded-xl bg-brand-soft px-4 py-2.5 text-sm font-semibold text-brand-dark transition-colors hover:brightness-95"
+                    >
+                      Participants
+                    </Link>
                     {!isCanceled && !isPast && (
                       <Button
                         variant="soft"

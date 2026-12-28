@@ -245,15 +245,17 @@ enum ClassBookingStatus {
 // DB also has a partial unique index (see migration 20261228223000_class_waitlist_cancellation):
 // at most one non-canceled (CONFIRMED or WAITLISTED) booking per (sessionId, userId).
 model ClassBooking {
-  id         Int                @id @default(autoincrement())
-  sessionId  Int
-  session    ClassSession       @relation(fields: [sessionId], references: [id])
-  userId     Int
-  user       User               @relation(fields: [userId], references: [id])
-  status     ClassBookingStatus @default(CONFIRMED)
-  createdAt  DateTime           @default(now())
-  promotedAt DateTime?
-  canceledAt DateTime?
+  id                 Int                @id @default(autoincrement())
+  sessionId          Int
+  session            ClassSession       @relation(fields: [sessionId], references: [id])
+  userId             Int
+  user               User               @relation(fields: [userId], references: [id])
+  status             ClassBookingStatus @default(CONFIRMED)
+  attended           Boolean?
+  attendanceMarkedAt DateTime?
+  createdAt          DateTime           @default(now())
+  promotedAt         DateTime?
+  canceledAt         DateTime?
 
   @@index([sessionId, status])
   @@index([sessionId, status, createdAt])

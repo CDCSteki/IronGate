@@ -520,6 +520,30 @@ export class ClassesService {
     return entries.map((entry, idx) => ({ ...entry, position: idx + 1 }));
   }
 
+  async markAttendance(actor: Actor, sessionId: number, bookingId: number, attended: boolean) {
+    const session = await this.findSession(sessionId);
+    this.assertCanManage(actor, session.instructorId);
+    if (session.status === ClassSessionStatus.CANCELED) {
+      throw new BadRequestException('Cannot mark attendance for a canceled session');
+    }
+
+    const booking = await this.prisma.classBooking.findFirst({
+      where: { id: bookingId, sessionId },
+    });
+    if (!booking) throw new NotFoundException('Booking not found for this session');
+    if (booking.status !== ClassBookingStatus.CONFIRMED) {
+      throw new BadRequestException('Attendance can only be marked for confirmed bookings');
+    }
+
+    return this.prisma.classBooking.update({
+      where: { id: bookingId },
+      data: { attended, attendanceMarkedAt: new Date() },
+      include: {
+        user: { select: { id: true, fullName: true, email: true } },
+      },
+    });
+  }
+
   // ---------- helpers ----------
 
   private async assertCanBookClasses(userId: number) {

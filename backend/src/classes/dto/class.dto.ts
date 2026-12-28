@@ -42,3 +42,7 @@ export class UpdateClassSessionDto {
 export class CancelClassSessionDto {
   @IsOptional() @IsString() @MinLength(3) @MaxLength(300) reason?: string;
 }
+
+export class MarkAttendanceDto {
+  @IsBoolean() attended: boolean;
+}
