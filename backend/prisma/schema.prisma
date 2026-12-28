@@ -23,15 +23,16 @@ enum Role {
 }
 
 model User {
-  id            Int            @id @default(autoincrement())
-  email         String         @unique
-  fullName      String
-  passwordHash  String
-  role          Role           @default(MEMBER)
-  createdAt     DateTime       @default(now())
-  subscriptions Subscription[]
-  payments      Payment[]
-  visits        Visit[]
+  id                 Int                 @id @default(autoincrement())
+  email              String              @unique
+  fullName           String
+  passwordHash       String
+  role               Role                @default(MEMBER)
+  createdAt          DateTime            @default(now())
+  subscriptions      Subscription[]
+  payments           Payment[]
+  visits             Visit[]
+  lockerReservations LockerReservation[]
 }
 
 enum SubscriptionStatus {
@@ -121,4 +122,39 @@ model Visit {
 
   @@index([userId, checkInAt])
   @@index([checkOutAt])
+}
+
+enum LockerStatus {
+  FREE
+  RESERVED
+  OCCUPIED
+  OPEN
+  FAULTY
+}
+
+model Locker {
+  id           Int                 @id @default(autoincrement())
+  code         String              @unique
+  status       LockerStatus        @default(FREE)
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+  reservations LockerReservation[]
+
+  @@index([status])
+}
+
+// A reservation is active while releasedAt is NULL.
+// DB also has partial unique indexes (see migration 20261228120000_lockers):
+// at most one active reservation per locker and per user.
+model LockerReservation {
+  id         Int       @id @default(autoincrement())
+  lockerId   Int
+  locker     Locker    @relation(fields: [lockerId], references: [id])
+  userId     Int
+  user       User      @relation(fields: [userId], references: [id])
+  reservedAt DateTime  @default(now())
+  releasedAt DateTime?
+
+  @@index([userId, reservedAt])
+  @@index([lockerId, reservedAt])
 }
