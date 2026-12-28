@@ -35,6 +35,7 @@ model User {
   lockerReservations LockerReservation[]
   lockerAuditActed   LockerAuditLog[]    @relation("AuditActor")
   lockerAuditTarget  LockerAuditLog[]    @relation("AuditTarget")
+  classSessions      ClassSession[]
 }
 
 enum SubscriptionStatus {
@@ -194,4 +195,38 @@ model LockerAuditLog {
   @@index([lockerId, createdAt])
   @@index([actorId, createdAt])
   @@index([createdAt])
+}
+
+model ClassType {
+  id          Int            @id @default(autoincrement())
+  name        String         @unique
+  description String?
+  durationMin Int
+  active      Boolean        @default(true)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  sessions    ClassSession[]
+}
+
+enum ClassSessionStatus {
+  SCHEDULED
+  CANCELED
+}
+
+model ClassSession {
+  id           Int                @id @default(autoincrement())
+  classTypeId  Int
+  classType    ClassType          @relation(fields: [classTypeId], references: [id])
+  instructorId Int
+  instructor   User               @relation(fields: [instructorId], references: [id])
+  startsAt     DateTime
+  endsAt       DateTime
+  capacity     Int
+  status       ClassSessionStatus @default(SCHEDULED)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  @@index([startsAt])
+  @@index([instructorId, startsAt])
+  @@index([classTypeId])
 }

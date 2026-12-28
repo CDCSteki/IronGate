@@ -12,6 +12,7 @@ import PaymentsPage from './pages/PaymentsPage';
 import CheckinPage from './pages/CheckinPage';
 import TerminalPage from './pages/TerminalPage';
 import LockersPage from './pages/LockersPage';
+import ClassesManagePage from './pages/ClassesManagePage';
 
 export default function App() {
   return (
@@ -28,6 +29,9 @@ export default function App() {
             <Route path="/subscription" element={<SubscriptionPage />} />
             <Route path="/payments" element={<PaymentsPage />} />
             <Route path="/checkin" element={<CheckinPage />} />
+          </Route>
+          <Route element={<ProtectedRoute roles={['INSTRUCTOR', 'MANAGER', 'ADMIN']} />}>
+            <Route path="/classes/manage" element={<ClassesManagePage />} />
           </Route>
           <Route element={<ProtectedRoute roles={['HELPDESK', 'ADMIN']} />}>
             <Route path="/terminal" element={<TerminalPage />} />

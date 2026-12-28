@@ -10,6 +10,7 @@ import { PlansModule } from './plans/plans.module';
 import { SubscriptionsModule } from './subscriptions/subscriptions.module';
 import { CheckinModule } from './checkin/checkin.module';
 import { LockersModule } from './lockers/lockers.module';
+import { ClassesModule } from './classes/classes.module';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { LockersModule } from './lockers/lockers.module';
     SubscriptionsModule,
     CheckinModule,
     LockersModule,
+    ClassesModule,
   ],
   controllers: [AppController],
   providers: [AppService],
