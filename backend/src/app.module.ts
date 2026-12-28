@@ -11,6 +11,7 @@ import { SubscriptionsModule } from './subscriptions/subscriptions.module';
 import { CheckinModule } from './checkin/checkin.module';
 import { LockersModule } from './lockers/lockers.module';
 import { ClassesModule } from './classes/classes.module';
+import { DashboardsModule } from './dashboards/dashboards.module';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { ClassesModule } from './classes/classes.module';
     CheckinModule,
     LockersModule,
     ClassesModule,
+    DashboardsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -39,3 +39,18 @@ export const reserveLocker = (id: number) => post(id, 'reserve');
 export const openLocker = (id: number) => post(id, 'open');
 export const closeLocker = (id: number) => post(id, 'close');
 export const releaseLocker = (id: number) => post(id, 'release');
+
+const postStaff = (id: number, action: string, reason: string) =>
+  api<GridLocker>(`/lockers/${id}/${action}`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+  });
+
+export const forceOpenLocker = (id: number, reason: string) =>
+  postStaff(id, 'force-open', reason);
+export const forceReleaseLocker = (id: number, reason: string) =>
+  postStaff(id, 'force-release', reason);
+export const markLockerFaulty = (id: number, reason: string) =>
+  postStaff(id, 'mark-faulty', reason);
+export const markLockerRepaired = (id: number, reason: string) =>
+  postStaff(id, 'mark-repaired', reason);
