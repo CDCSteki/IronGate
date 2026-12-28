@@ -1,6 +1,8 @@
 import { useAuth } from '../auth/useAuth';
 import { Card } from '../components/Card';
+import AdminPage from './AdminPage';
 import HelpdeskDashboardPage from './HelpdeskDashboardPage';
+import ManagerDashboardPage from './ManagerDashboardPage';
 import MemberDashboardPage from './MemberDashboardPage';
 
 export default function HomePage() {
@@ -12,6 +14,14 @@ export default function HomePage() {
 
   if (user?.role === 'HELPDESK') {
     return <HelpdeskDashboardPage />;
+  }
+
+  if (user?.role === 'MANAGER') {
+    return <ManagerDashboardPage />;
+  }
+
+  if (user?.role === 'ADMIN') {
+    return <AdminPage />;
   }
 
   return (

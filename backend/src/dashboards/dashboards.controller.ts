@@ -2,7 +2,10 @@ import { Controller, Get, Query, Req } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { Auth } from '../auth/roles.decorator';
 import { DashboardsService } from './dashboards.service';
-import { SearchMembersQueryDto } from './dto/dashboard.dto';
+import {
+  ManagerDashboardQueryDto,
+  SearchMembersQueryDto,
+} from './dto/dashboard.dto';
 
 @Controller('dashboards')
 export class DashboardsController {
@@ -24,5 +27,17 @@ export class DashboardsController {
   @Get('helpdesk/members')
   searchMembers(@Query() query: SearchMembersQueryDto) {
     return this.dashboards.searchMembers(query.q);
+  }
+
+  @Auth(Role.MANAGER, Role.ADMIN)
+  @Get('manager')
+  managerDashboard(@Query() query: ManagerDashboardQueryDto) {
+    return this.dashboards.getManagerDashboard(query.days ?? 30);
+  }
+
+  @Auth(Role.ADMIN)
+  @Get('admin')
+  adminDashboard() {
+    return this.dashboards.getAdminDashboard();
   }
 }

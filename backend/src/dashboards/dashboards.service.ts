@@ -2,7 +2,9 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import {
   ClassBookingStatus,
   ClassSessionStatus,
+  LockerAuditAction,
   LockerStatus,
+  PaymentStatus,
   Role,
   SubscriptionStatus,
 } from '@prisma/client';
@@ -379,5 +381,483 @@ export class DashboardsService {
         upcomingBookingsCount: m._count.classBookings,
       };
     });
+  }
+
+  async getManagerDashboard(days = 30) {
+    const now = new Date();
+    const since = new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+
+    const [
+      currentlyInGym,
+      activeSubscriptions,
+      totalMembers,
+      visits,
+      succeededPaymentsAll,
+      thisMonthRevenueAgg,
+      periodPayments,
+      plans,
+      classTypes,
+      lockers,
+      faultyLogs,
+    ] = await Promise.all([
+      this.prisma.visit.count({ where: { checkOutAt: null } }),
+      this.prisma.subscription.count({
+        where: { status: SubscriptionStatus.ACTIVE },
+      }),
+      this.prisma.user.count({ where: { role: Role.MEMBER } }),
+      this.prisma.visit.findMany({
+        where: { checkInAt: { gte: since } },
+        select: { checkInAt: true, checkOutAt: true },
+      }),
+      this.prisma.payment.aggregate({
+        where: { status: PaymentStatus.SUCCEEDED },
+        _sum: { amountCents: true },
+      }),
+      this.prisma.payment.aggregate({
+        where: {
+          status: PaymentStatus.SUCCEEDED,
+          createdAt: { gte: monthStart },
+        },
+        _sum: { amountCents: true },
+      }),
+      this.prisma.payment.findMany({
+        where: {
+          createdAt: { gte: since },
+          status: { in: [PaymentStatus.SUCCEEDED, PaymentStatus.FAILED] },
+        },
+        select: {
+          amountCents: true,
+          currency: true,
+          status: true,
+          createdAt: true,
+          subscription: {
+            select: {
+              planId: true,
+              plan: { select: { id: true, name: true, active: true } },
+            },
+          },
+        },
+      }),
+      this.prisma.subscriptionPlan.findMany({
+        select: {
+          id: true,
+          name: true,
+          active: true,
+          _count: {
+            select: {
+              subscriptions: { where: { status: SubscriptionStatus.ACTIVE } },
+            },
+          },
+        },
+        orderBy: { name: 'asc' },
+      }),
+      this.prisma.classType.findMany({
+        select: {
+          id: true,
+          name: true,
+          durationMin: true,
+          active: true,
+          sessions: {
+            where: {
+              status: ClassSessionStatus.SCHEDULED,
+              startsAt: { gte: since },
+            },
+            select: {
+              id: true,
+              capacity: true,
+              bookings: {
+                where: {
+                  status: {
+                    in: [
+                      ClassBookingStatus.CONFIRMED,
+                      ClassBookingStatus.WAITLISTED,
+                    ],
+                  },
+                },
+                select: { status: true, attended: true },
+              },
+            },
+          },
+        },
+        orderBy: { name: 'asc' },
+      }),
+      this.prisma.locker.findMany({
+        select: { id: true, code: true, status: true, updatedAt: true },
+        orderBy: { code: 'asc' },
+      }),
+      this.prisma.lockerAuditLog.findMany({
+        where: {
+          action: LockerAuditAction.MARK_FAULTY,
+          locker: { status: LockerStatus.FAULTY },
+        },
+        include: {
+          actor: { select: { id: true, fullName: true, email: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    // Occupancy by hour (0..23)
+    const buckets = Array.from({ length: 24 }, (_, hour) => ({
+      hour,
+      label: `${String(hour).padStart(2, '0')}:00`,
+      checkIns: 0,
+      occupancyTotal: 0,
+    }));
+
+    const maxVisitMs = 12 * 60 * 60 * 1000;
+    for (const v of visits) {
+      const start = v.checkInAt;
+      buckets[start.getHours()].checkIns += 1;
+
+      const rawEnd = v.checkOutAt ?? now;
+      const endMs = Math.min(
+        Math.max(rawEnd.getTime(), start.getTime()),
+        start.getTime() + maxVisitMs,
+      );
+      const cursor = new Date(start);
+      cursor.setMinutes(0, 0, 0);
+      while (cursor.getTime() <= endMs) {
+        buckets[cursor.getHours()].occupancyTotal += 1;
+        cursor.setHours(cursor.getHours() + 1);
+      }
+    }
+
+    const occupancyByHour = buckets.map((b) => ({
+      hour: b.hour,
+      label: b.label,
+      checkIns: b.checkIns,
+      avgOccupancy: Number((b.occupancyTotal / days).toFixed(1)),
+    }));
+
+    let peakHour: (typeof occupancyByHour)[number] | null = null;
+    if (visits.length > 0) {
+      peakHour = occupancyByHour.reduce((best, cur) => {
+        if (cur.avgOccupancy > best.avgOccupancy) return cur;
+        if (cur.avgOccupancy === best.avgOccupancy && cur.checkIns > best.checkIns) {
+          return cur;
+        }
+        return best;
+      }, occupancyByHour[0]);
+    }
+
+    // Revenue
+    const currency = periodPayments[0]?.currency ?? 'RON';
+    let periodCents = 0;
+    let succeededPaymentsCount = 0;
+    let failedPaymentsCount = 0;
+
+    const planMap = new Map<
+      number,
+      {
+        planId: number;
+        planName: string;
+        active: boolean;
+        activeSubscriptions: number;
+        revenueCents: number;
+        paymentsCount: number;
+      }
+    >();
+
+    for (const p of plans) {
+      planMap.set(p.id, {
+        planId: p.id,
+        planName: p.name,
+        active: p.active,
+        activeSubscriptions: p._count.subscriptions,
+        revenueCents: 0,
+        paymentsCount: 0,
+      });
+    }
+
+    // Build daily buckets for the period
+    const dayMap = new Map<
+      string,
+      { date: string; revenueCents: number; paymentsCount: number }
+    >();
+    for (let i = days - 1; i >= 0; i--) {
+      const d = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
+      const key = d.toISOString().slice(0, 10);
+      dayMap.set(key, { date: key, revenueCents: 0, paymentsCount: 0 });
+    }
+
+    for (const p of periodPayments) {
+      if (p.status === PaymentStatus.FAILED) {
+        failedPaymentsCount += 1;
+        continue;
+      }
+      succeededPaymentsCount += 1;
+      periodCents += p.amountCents;
+
+      const plan = p.subscription.plan;
+      const existing = planMap.get(plan.id) ?? {
+        planId: plan.id,
+        planName: plan.name,
+        active: plan.active,
+        activeSubscriptions: 0,
+        revenueCents: 0,
+        paymentsCount: 0,
+      };
+      existing.revenueCents += p.amountCents;
+      existing.paymentsCount += 1;
+      planMap.set(plan.id, existing);
+
+      const dayKey = p.createdAt.toISOString().slice(0, 10);
+      const dayEntry = dayMap.get(dayKey);
+      if (dayEntry) {
+        dayEntry.revenueCents += p.amountCents;
+        dayEntry.paymentsCount += 1;
+      }
+    }
+
+    const revenueByPlan = Array.from(planMap.values()).sort(
+      (a, b) =>
+        b.revenueCents - a.revenueCents ||
+        b.activeSubscriptions - a.activeSubscriptions ||
+        a.planName.localeCompare(b.planName),
+    );
+
+    const revenueByDay = Array.from(dayMap.values());
+
+    // Class popularity
+    const classPopularity = classTypes
+      .map((ct) => {
+        let totalCapacity = 0;
+        let confirmedBookings = 0;
+        let waitlistedBookings = 0;
+        let attendedCount = 0;
+
+        for (const s of ct.sessions) {
+          totalCapacity += s.capacity;
+          for (const b of s.bookings) {
+            if (b.status === ClassBookingStatus.CONFIRMED) {
+              confirmedBookings += 1;
+              if (b.attended === true) attendedCount += 1;
+            } else if (b.status === ClassBookingStatus.WAITLISTED) {
+              waitlistedBookings += 1;
+            }
+          }
+        }
+
+        const fillRatePct =
+          totalCapacity > 0
+            ? Math.round((confirmedBookings / totalCapacity) * 100)
+            : 0;
+        const attendanceRatePct =
+          confirmedBookings > 0
+            ? Math.round((attendedCount / confirmedBookings) * 100)
+            : 0;
+
+        return {
+          classTypeId: ct.id,
+          name: ct.name,
+          durationMin: ct.durationMin,
+          active: ct.active,
+          sessionsCount: ct.sessions.length,
+          totalCapacity,
+          confirmedBookings,
+          waitlistedBookings,
+          attendedCount,
+          fillRatePct,
+          attendanceRatePct,
+        };
+      })
+      .sort(
+        (a, b) =>
+          b.confirmedBookings - a.confirmedBookings ||
+          b.fillRatePct - a.fillRatePct ||
+          a.name.localeCompare(b.name),
+      );
+
+    // Locker summary & faulty lockers
+    const lockerSummary: Record<'total' | LockerStatus, number> = {
+      total: lockers.length,
+      FREE: 0,
+      RESERVED: 0,
+      OCCUPIED: 0,
+      OPEN: 0,
+      FAULTY: 0,
+    };
+    for (const l of lockers) {
+      lockerSummary[l.status] += 1;
+    }
+
+    const latestFaultByLocker = new Map<number, (typeof faultyLogs)[number]>();
+    for (const log of faultyLogs) {
+      if (!latestFaultByLocker.has(log.lockerId)) {
+        latestFaultByLocker.set(log.lockerId, log);
+      }
+    }
+
+    const faultyLockers = lockers
+      .filter((l) => l.status === LockerStatus.FAULTY)
+      .map((l) => {
+        const log = latestFaultByLocker.get(l.id) ?? null;
+        return {
+          id: l.id,
+          code: l.code,
+          updatedAt: l.updatedAt,
+          reportedAt: log?.createdAt ?? l.updatedAt,
+          reason: log?.reason ?? null,
+          reportedBy: log?.actor ?? null,
+        };
+      });
+
+    return {
+      periodDays: days,
+      summary: {
+        currentlyInGym,
+        activeSubscriptions,
+        totalMembers,
+        visitsInPeriod: visits.length,
+        revenueInPeriodCents: periodCents,
+        totalRevenueCents: succeededPaymentsAll._sum.amountCents ?? 0,
+        currency,
+        faultyLockersCount: lockerSummary.FAULTY,
+        totalLockersCount: lockerSummary.total,
+      },
+      occupancyByHour,
+      peakHour,
+      revenue: {
+        currency,
+        totalCents: succeededPaymentsAll._sum.amountCents ?? 0,
+        periodCents,
+        thisMonthCents: thisMonthRevenueAgg._sum.amountCents ?? 0,
+        succeededPaymentsCount,
+        failedPaymentsCount,
+        byPlan: revenueByPlan,
+        byDay: revenueByDay,
+      },
+      classPopularity,
+      lockerSummary,
+      faultyLockers,
+    };
+  }
+
+  async getAdminDashboard() {
+    const [users, plans, lockers, totalAuditEntries, recentAuditLog] =
+      await Promise.all([
+        this.prisma.user.findMany({
+          select: {
+            id: true,
+            email: true,
+            fullName: true,
+            role: true,
+            createdAt: true,
+            _count: { select: { subscriptions: true, visits: true } },
+          },
+          orderBy: { createdAt: 'desc' },
+        }),
+        this.prisma.subscriptionPlan.findMany({
+          include: {
+            _count: { select: { subscriptions: true } },
+            subscriptions: {
+              where: { status: SubscriptionStatus.ACTIVE },
+              select: { id: true },
+            },
+          },
+          orderBy: [{ active: 'desc' }, { priceCents: 'asc' }],
+        }),
+        this.prisma.locker.findMany({
+          include: {
+            reservations: {
+              where: { releasedAt: null },
+              include: {
+                user: { select: { id: true, fullName: true, email: true } },
+              },
+              take: 1,
+            },
+          },
+          orderBy: { code: 'asc' },
+        }),
+        this.prisma.lockerAuditLog.count(),
+        this.prisma.lockerAuditLog.findMany({
+          include: {
+            locker: { select: { id: true, code: true } },
+            actor: {
+              select: { id: true, fullName: true, email: true, role: true },
+            },
+            targetUser: { select: { id: true, fullName: true, email: true } },
+          },
+          orderBy: { id: 'desc' },
+          take: 50,
+        }),
+      ]);
+
+    const usersByRole: Record<Role, number> = {
+      MEMBER: 0,
+      INSTRUCTOR: 0,
+      HELPDESK: 0,
+      MANAGER: 0,
+      ADMIN: 0,
+    };
+    for (const u of users) {
+      usersByRole[u.role] += 1;
+    }
+
+    const lockerSummary: Record<'total' | LockerStatus, number> = {
+      total: lockers.length,
+      FREE: 0,
+      RESERVED: 0,
+      OCCUPIED: 0,
+      OPEN: 0,
+      FAULTY: 0,
+    };
+    const lockerItems = lockers.map((l) => {
+      lockerSummary[l.status] += 1;
+      const active = l.reservations[0] ?? null;
+      return {
+        id: l.id,
+        code: l.code,
+        status: l.status,
+        updatedAt: l.updatedAt,
+        activeReservation: active
+          ? {
+              id: active.id,
+              reservedAt: active.reservedAt,
+              user: active.user,
+            }
+          : null,
+      };
+    });
+
+    const planItems = plans.map((p) => ({
+      id: p.id,
+      name: p.name,
+      description: p.description,
+      priceCents: p.priceCents,
+      currency: p.currency,
+      durationDays: p.durationDays,
+      includesClasses: p.includesClasses,
+      includesLockers: p.includesLockers,
+      recurring: p.recurring,
+      active: p.active,
+      totalSubscriptions: p._count.subscriptions,
+      activeSubscriptions: p.subscriptions.length,
+    }));
+
+    return {
+      summary: {
+        totalUsers: users.length,
+        usersByRole,
+        totalPlans: plans.length,
+        activePlans: plans.filter((p) => p.active).length,
+        lockerSummary,
+        totalAuditEntries,
+      },
+      users: users.map((u) => ({
+        id: u.id,
+        email: u.email,
+        fullName: u.fullName,
+        role: u.role,
+        createdAt: u.createdAt,
+        subscriptionsCount: u._count.subscriptions,
+        visitsCount: u._count.visits,
+      })),
+      plans: planItems,
+      lockers: lockerItems,
+      recentAuditLog,
+    };
   }
 }

@@ -1,6 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { Role } from '@prisma/client';
 
 @Injectable()
 export class UsersService {
@@ -14,11 +14,21 @@ export class UsersService {
     return this.prisma.user.create({ data });
   }
 
-  setRole(id: number, role: Role) {
-  return this.prisma.user.update({
-    where: { id },
-    data: { role },
-    select: { id: true, email: true, role: true },
-  });
-}
+  async setRole(id: number, role: Role) {
+    try {
+      return await this.prisma.user.update({
+        where: { id },
+        data: { role },
+        select: { id: true, email: true, fullName: true, role: true },
+      });
+    } catch (e) {
+      if (
+        e instanceof Prisma.PrismaClientKnownRequestError &&
+        e.code === 'P2025'
+      ) {
+        throw new NotFoundException('User not found');
+      }
+      throw e;
+    }
+  }
 }

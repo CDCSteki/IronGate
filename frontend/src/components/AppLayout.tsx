@@ -16,6 +16,7 @@ const NAV: { to: string; label: string; roles?: Role[] }[] = [
   { to: '/classes/manage', label: 'Manage classes', roles: ['INSTRUCTOR', 'MANAGER', 'ADMIN'] },
   { to: '/helpdesk', label: 'Help desk', roles: ['ADMIN'] },
   { to: '/terminal', label: 'Terminal', roles: ['HELPDESK', 'ADMIN'] },
+  { to: '/manager', label: 'Manager', roles: ['ADMIN'] },
   { to: '/admin', label: 'Admin', roles: ['ADMIN'] },
   { to: '/admin/plans', label: 'Plans', roles: ['ADMIN'] },
 ];

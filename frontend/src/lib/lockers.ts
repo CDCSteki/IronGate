@@ -54,3 +54,67 @@ export const markLockerFaulty = (id: number, reason: string) =>
   postStaff(id, 'mark-faulty', reason);
 export const markLockerRepaired = (id: number, reason: string) =>
   postStaff(id, 'mark-repaired', reason);
+
+export type LockerAuditAction =
+  | 'RESERVE'
+  | 'OPEN'
+  | 'CLOSE'
+  | 'RELEASE'
+  | 'FORCE_OPEN'
+  | 'FORCE_RELEASE'
+  | 'MARK_FAULTY'
+  | 'MARK_REPAIRED'
+  | 'AUTO_RELEASE';
+
+export const AUDIT_ACTION_LABEL: Record<LockerAuditAction, string> = {
+  RESERVE: 'Reserve',
+  OPEN: 'Open',
+  CLOSE: 'Close',
+  RELEASE: 'Release',
+  FORCE_OPEN: 'Force open',
+  FORCE_RELEASE: 'Force release',
+  MARK_FAULTY: 'Mark faulty',
+  MARK_REPAIRED: 'Mark repaired',
+  AUTO_RELEASE: 'Auto release',
+};
+
+export interface LockerAuditEntry {
+  id: number;
+  lockerId: number;
+  locker: { id: number; code: string };
+  actorId: number | null;
+  actor: { id: number; fullName: string; email: string; role: string } | null;
+  targetUserId: number | null;
+  targetUser: { id: number; fullName: string; email: string } | null;
+  action: LockerAuditAction;
+  fromStatus: LockerStatus | null;
+  toStatus: LockerStatus | null;
+  success: boolean;
+  reason: string | null;
+  createdAt: string;
+}
+
+export const createLocker = (code: string) =>
+  api<GridLocker>('/lockers', {
+    method: 'POST',
+    body: JSON.stringify({ code }),
+  });
+
+export const createLockersBulk = (count: number, prefix?: string) =>
+  api<GridLocker[]>('/lockers/bulk', {
+    method: 'POST',
+    body: JSON.stringify(prefix ? { count, prefix } : { count }),
+  });
+
+export const listLockerAuditLog = (params?: {
+  lockerId?: number;
+  action?: LockerAuditAction;
+  limit?: number;
+}) => {
+  const sp = new URLSearchParams();
+  if (params?.lockerId !== undefined) sp.set('lockerId', String(params.lockerId));
+  if (params?.action) sp.set('action', params.action);
+  if (params?.limit !== undefined) sp.set('limit', String(params.limit));
+  const qs = sp.toString();
+  return api<LockerAuditEntry[]>(`/lockers/audit-log${qs ? `?${qs}` : ''}`);
+};

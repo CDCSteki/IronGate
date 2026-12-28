@@ -1,6 +1,7 @@
 import { api } from '../api';
+import type { Role } from '../auth/auth-context';
 import type { ClassBookingStatus } from './classes';
-import type { GridLocker, LockerStatus } from './lockers';
+import type { GridLocker, LockerAuditEntry, LockerStatus } from './lockers';
 import type { SubscriptionStatus } from './subscriptions';
 
 export interface MemberVisitStats {
@@ -152,6 +153,144 @@ export const searchHelpdeskMembers = (q: string) => {
   const qs = trimmed ? `?q=${encodeURIComponent(trimmed)}` : '';
   return api<MemberSearchResult[]>(`/dashboards/helpdesk/members${qs}`);
 };
+
+// Manager dashboard (SCRUM-29)
+
+export interface OccupancyHourPoint {
+  hour: number;
+  label: string;
+  checkIns: number;
+  avgOccupancy: number;
+}
+
+export interface RevenueByPlanItem {
+  planId: number;
+  planName: string;
+  active: boolean;
+  activeSubscriptions: number;
+  revenueCents: number;
+  paymentsCount: number;
+}
+
+export interface RevenueByDayItem {
+  date: string;
+  revenueCents: number;
+  paymentsCount: number;
+}
+
+export interface ClassPopularityItem {
+  classTypeId: number;
+  name: string;
+  durationMin: number;
+  active: boolean;
+  sessionsCount: number;
+  totalCapacity: number;
+  confirmedBookings: number;
+  waitlistedBookings: number;
+  attendedCount: number;
+  fillRatePct: number;
+  attendanceRatePct: number;
+}
+
+export interface FaultyLockerItem {
+  id: number;
+  code: string;
+  updatedAt: string;
+  reportedAt: string;
+  reason: string | null;
+  reportedBy: {
+    id: number;
+    fullName: string;
+    email: string;
+  } | null;
+}
+
+export interface ManagerDashboardData {
+  periodDays: number;
+  summary: {
+    currentlyInGym: number;
+    activeSubscriptions: number;
+    totalMembers: number;
+    visitsInPeriod: number;
+    revenueInPeriodCents: number;
+    totalRevenueCents: number;
+    currency: string;
+    faultyLockersCount: number;
+    totalLockersCount: number;
+  };
+  occupancyByHour: OccupancyHourPoint[];
+  peakHour: OccupancyHourPoint | null;
+  revenue: {
+    currency: string;
+    totalCents: number;
+    periodCents: number;
+    thisMonthCents: number;
+    succeededPaymentsCount: number;
+    failedPaymentsCount: number;
+    byPlan: RevenueByPlanItem[];
+    byDay: RevenueByDayItem[];
+  };
+  classPopularity: ClassPopularityItem[];
+  lockerSummary: Record<'total' | LockerStatus, number>;
+  faultyLockers: FaultyLockerItem[];
+}
+
+export const getManagerDashboard = (days = 30) =>
+  api<ManagerDashboardData>(`/dashboards/manager?days=${days}`);
+
+// Admin dashboard (SCRUM-29)
+
+export interface AdminUserItem {
+  id: number;
+  email: string;
+  fullName: string;
+  role: Role;
+  createdAt: string;
+  subscriptionsCount: number;
+  visitsCount: number;
+}
+
+export interface AdminPlanItem {
+  id: number;
+  name: string;
+  description: string | null;
+  priceCents: number;
+  currency: string;
+  durationDays: number;
+  includesClasses: boolean;
+  includesLockers: boolean;
+  recurring: boolean;
+  active: boolean;
+  totalSubscriptions: number;
+  activeSubscriptions: number;
+}
+
+export interface AdminLockerItem extends HelpdeskLockerItem {
+  updatedAt: string;
+}
+
+export interface AdminDashboardData {
+  summary: {
+    totalUsers: number;
+    usersByRole: Record<Role, number>;
+    totalPlans: number;
+    activePlans: number;
+    lockerSummary: Record<'total' | LockerStatus, number>;
+    totalAuditEntries: number;
+  };
+  users: AdminUserItem[];
+  plans: AdminPlanItem[];
+  lockers: AdminLockerItem[];
+  recentAuditLog: LockerAuditEntry[];
+}
+
+export const getAdminDashboard = () => api<AdminDashboardData>('/dashboards/admin');
+
+export const updateUserRole = (userId: number, role: Role) =>
+  api<{ id: number; email: string; fullName: string; role: Role }>(`/users/${userId}/role`, {
+    method: 'PATCH',
+    body: JSON.stringify({ role }),
+  });
 
 export function formatDuration(minutes: number | null): string {
   if (minutes === null) return 'In progress';

@@ -371,8 +371,8 @@ export class LockersService {
       where: { lockerId: filter.lockerId, action: filter.action },
       include: {
         locker: { select: { id: true, code: true } },
-        actor: { select: { id: true, email: true, role: true } },
-        targetUser: { select: { id: true, email: true } },
+        actor: { select: { id: true, fullName: true, email: true, role: true } },
+        targetUser: { select: { id: true, fullName: true, email: true } },
       },
       orderBy: { id: 'desc' },
       take: filter.limit ?? 50,

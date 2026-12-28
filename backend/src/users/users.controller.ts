@@ -1,4 +1,12 @@
-import { Body, Controller, Param, ParseIntPipe, Patch } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Req,
+} from '@nestjs/common';
 import { IsEnum } from 'class-validator';
 import { Role } from '@prisma/client';
 import { Auth } from '../auth/roles.decorator';
@@ -14,7 +22,14 @@ export class UsersController {
 
   @Auth(Role.ADMIN)
   @Patch(':id/role')
-  setRole(@Param('id', ParseIntPipe) id: number, @Body() dto: SetRoleDto) {
+  setRole(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: SetRoleDto,
+    @Req() req: any,
+  ) {
+    if (req.user?.userId === id) {
+      throw new BadRequestException('You cannot change your own role');
+    }
     return this.users.setRole(id, dto.role);
   }
 }
