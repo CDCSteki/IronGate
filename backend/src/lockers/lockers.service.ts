@@ -1,11 +1,18 @@
-import {
+﻿import {
   BadRequestException,
   ConflictException,
+  Inject,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { LockerStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  LOCK_CONTROLLER,
+  type LockController,
+  LockControllerError,
+} from './lock-controller';
 import { canTransition, LOCKER_TRANSITIONS } from './locker-state-machine';
 
 const WITH_ACTIVE_RESERVATION = {
@@ -17,7 +24,10 @@ const WITH_ACTIVE_RESERVATION = {
 
 @Injectable()
 export class LockersService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    @Inject(LOCK_CONTROLLER) private lockController: LockController,
+  ) {}
 
   list(status?: LockerStatus) {
     return this.prisma.locker.findMany({
@@ -38,9 +48,14 @@ export class LockersService {
 
   async create(code: string) {
     try {
-      return await this.prisma.locker.create({ data: { code: code.toUpperCase() } });
+      return await this.prisma.locker.create({
+        data: { code: code.toUpperCase() },
+      });
     } catch (e) {
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+      if (
+        e instanceof Prisma.PrismaClientKnownRequestError &&
+        e.code === 'P2002'
+      ) {
         throw new ConflictException('A locker with this code already exists');
       }
       throw e;
@@ -90,9 +105,35 @@ export class LockersService {
       data: { status: to },
     });
     if (count === 0) {
-      const exists = await db.locker.findUnique({ where: { id }, select: { id: true } });
+      const exists = await db.locker.findUnique({
+        where: { id },
+        select: { id: true },
+      });
       if (!exists) throw new NotFoundException('Locker not found');
       throw new ConflictException(`Locker is no longer ${from}`);
+    }
+  }
+
+  /**
+   * Sends a command to the lock hardware; hardware failures become 503.
+   * Does not change locker status (SCRUM-21 combines this with transitions).
+   */
+  async sendLockCommand(
+    id: number,
+    action: 'open' | 'close' | 'status',
+    simulateFailure?: boolean,
+  ) {
+    const locker = await this.prisma.locker.findUnique({ where: { id } });
+    if (!locker) throw new NotFoundException('Locker not found');
+    try {
+      return await this.lockController[action](locker.code, {
+        simulateFailure,
+      });
+    } catch (e) {
+      if (e instanceof LockControllerError) {
+        throw new ServiceUnavailableException(e.message);
+      }
+      throw e;
     }
   }
 }

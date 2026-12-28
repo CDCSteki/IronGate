@@ -1,7 +1,20 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
+﻿import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseIntPipe,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { Auth } from '../auth/roles.decorator';
-import { CreateLockerDto, CreateLockersBulkDto, ListLockersQueryDto } from './dto/locker.dto';
+import {
+  CreateLockerDto,
+  LockCommandDto,
+  CreateLockersBulkDto,
+  ListLockersQueryDto,
+} from './dto/locker.dto';
 import { LOCKER_TRANSITIONS } from './locker-state-machine';
 import { LockersService } from './lockers.service';
 
@@ -38,5 +51,15 @@ export class LockersController {
   @Post()
   create(@Body() dto: CreateLockerDto) {
     return this.lockers.create(dto.code);
+  }
+
+  // Diagnostic endpoint to exercise the (simulated) lock hardware.
+  @Auth(Role.ADMIN)
+  @Post(':id/lock-command')
+  lockCommand(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: LockCommandDto,
+  ) {
+    return this.lockers.sendLockCommand(id, dto.action, dto.simulateFailure);
   }
 }
