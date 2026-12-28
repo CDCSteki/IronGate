@@ -248,9 +248,6 @@ export default function AdminPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link to="/manager">
-            <Button variant="soft">Manager analytics</Button>
-          </Link>
           <Link to="/admin/plans">
             <Button>Manage plans</Button>
           </Link>

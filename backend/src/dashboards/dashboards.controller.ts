@@ -17,19 +17,19 @@ export class DashboardsController {
     return this.dashboards.getMemberDashboard(req.user.userId);
   }
 
-  @Auth(Role.HELPDESK, Role.ADMIN)
+  @Auth(Role.HELPDESK)
   @Get('helpdesk')
   helpdeskDashboard() {
     return this.dashboards.getHelpdeskDashboard();
   }
 
-  @Auth(Role.HELPDESK, Role.ADMIN)
+  @Auth(Role.HELPDESK)
   @Get('helpdesk/members')
   searchMembers(@Query() query: SearchMembersQueryDto) {
     return this.dashboards.searchMembers(query.q);
   }
 
-  @Auth(Role.MANAGER, Role.ADMIN)
+  @Auth(Role.MANAGER)
   @Get('manager')
   managerDashboard(@Query() query: ManagerDashboardQueryDto) {
     return this.dashboards.getManagerDashboard(query.days ?? 30);

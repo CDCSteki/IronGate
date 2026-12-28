@@ -19,35 +19,35 @@ export class CheckinController {
   }
 
   // Entrance terminal: list members currently inside the gym
-  @Auth(Role.HELPDESK, Role.ADMIN)
+  @Auth(Role.HELPDESK)
   @Get('open')
   listOpenVisits() {
     return this.checkin.listOpenVisits();
   }
 
   // Entrance terminal: recent check-in / check-out log
-  @Auth(Role.HELPDESK, Role.ADMIN)
+  @Auth(Role.HELPDESK)
   @Get('visits')
   listRecentVisits() {
     return this.checkin.listRecentVisits();
   }
 
   // Entrance terminal: staff scans the member's QR
-  @Auth(Role.HELPDESK, Role.ADMIN)
+  @Auth(Role.HELPDESK)
   @Post('scan')
   scan(@Req() req: any, @Body() dto: ScanDto) {
     return this.checkin.scan(dto.token, req.user.userId);
   }
 
   // Entrance terminal: manual check-in/out override with a reason
-  @Auth(Role.HELPDESK, Role.ADMIN)
+  @Auth(Role.HELPDESK)
   @Post('override')
   manualOverride(@Req() req: any, @Body() dto: ManualOverrideDto) {
     return this.checkin.manualOverride(dto.email, dto.reason, req.user.userId, dto.action);
   }
 
   // Entrance terminal: manual trigger for closing-time automatic check-out
-  @Auth(Role.HELPDESK, Role.ADMIN)
+  @Auth(Role.HELPDESK)
   @Post('auto-checkout')
   async autoCheckOut() {
     const checkedOutCount = await this.checkin.autoCheckOutAll();

@@ -43,11 +43,11 @@ export default function App() {
             <Route path="/classes/manage" element={<ClassesManagePage />} />
             <Route path="/classes/sessions/:id/attendance" element={<ClassAttendancePage />} />
           </Route>
-          <Route element={<ProtectedRoute roles={['HELPDESK', 'ADMIN']} />}>
+          <Route element={<ProtectedRoute roles={['HELPDESK']} />}>
             <Route path="/helpdesk" element={<HelpdeskDashboardPage />} />
             <Route path="/terminal" element={<TerminalPage />} />
           </Route>
-          <Route element={<ProtectedRoute roles={['MANAGER', 'ADMIN']} />}>
+          <Route element={<ProtectedRoute roles={['MANAGER']} />}>
             <Route path="/manager" element={<ManagerDashboardPage />} />
           </Route>
           <Route element={<ProtectedRoute roles={['ADMIN']} />}>
